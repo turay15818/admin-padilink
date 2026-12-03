@@ -12,9 +12,10 @@
  * stations and contacts stay where they are.</p>
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../theme/ThemeProvider';
-import { Actions, Button, Card, ErrorNote, Field, Input, Loading, Modal, PageHeader, Pill, Textarea, Toasts, fmtDateTime, useToasts } from '../components/ui';
-import type { InstitutionRow, RegistrationCodeRow, SampleSummary, SituationRow } from '../api/emergency';
+import { Actions, Button, Card, ErrorNote, Field, Input, Loading, Modal, PageHeader, Pill, Textarea, Toasts, useToasts } from '../components/ui';
+import type { SampleSummary, SituationRow } from '../api/emergency';
 import { SECTOR_GLYPHS, SECTOR_TONES, SEVERITY_WORDS, emergencyApi, type DirectoryOverview, type SectorRow } from '../api/emergency';
 import type { AdminIdentity } from '../api/admin';
 
@@ -79,11 +80,11 @@ export function SectorCardPreview({ sector, nearYou, dark }: { sector: Pick<Sect
 export function EmergencyCategories({ identity }: { identity: AdminIdentity }) {
   const { t, name: themeName } = useTheme();
   const { toasts, push } = useToasts();
+  const navigate = useNavigate();
   const [overview, setOverview] = useState<DirectoryOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<SectorRow | 'new' | null>(null);
   const [hiding, setHiding] = useState<SectorRow | null>(null);
-  const [codesFor, setCodesFor] = useState<SectorRow | null>(null);
   const [sentencesFor, setSentencesFor] = useState<SectorRow | null>(null);
   const [sample, setSample] = useState<SampleSummary | null>(null);
   const [sampleBusy, setSampleBusy] = useState(false);
@@ -172,7 +173,7 @@ export function EmergencyCategories({ identity }: { identity: AdminIdentity }) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <Button size="sm" tone="subtle" onClick={() => setEditing(row)}>Edit</Button>
                   <Button size="sm" tone="subtle" onClick={() => setSentencesFor(row)}>Sentences</Button>
-                  <Button size="sm" tone="primary" onClick={() => setCodesFor(row)}>Codes</Button>
+                  <Button size="sm" tone="primary" onClick={() => navigate(`/emergency/registration?tab=codes&sector=${row.id}`)}>Codes</Button>
                   <Button size="sm" tone="subtle" disabled={index === 0} onClick={() => reorder(row, -1)}>Up</Button>
                   <Button size="sm" tone="subtle" disabled={index === sectors.length - 1} onClick={() => reorder(row, 1)}>Down</Button>
                   {row.active
@@ -195,7 +196,6 @@ export function EmergencyCategories({ identity }: { identity: AdminIdentity }) {
           </Actions>
         </Modal>
       ) : null}
-      {codesFor ? <CodesDialog sector={codesFor} onClose={() => setCodesFor(null)} push={push} /> : null}
       {sentencesFor ? <SentencesDialog sector={sentencesFor} overview={overview} onClose={() => setSentencesFor(null)} push={push} /> : null}
       {confirmPurge && sample ? (
         <Modal title="Remove every sample place" onClose={() => setConfirmPurge(false)}>
@@ -321,119 +321,6 @@ function SentencesDialog({ sector, overview, onClose, push }: { sector: SectorRo
               <Button size="sm" tone="subtle" disabled={busy || index === rows.length - 1} onClick={() => move(row, 1)}>Down</Button>
               <Button size="sm" tone="subtle" disabled={busy} onClick={() => open(row)}>Edit</Button>
               <Button size="sm" tone={row.active ? 'danger' : 'primary'} disabled={busy} onClick={() => toggle(row)}>{row.active ? 'Hide' : 'Show'}</Button>
-            </div>
-          ))}
-        </div>
-      )}
-      <Actions><Button tone="subtle" onClick={onClose}>Close</Button></Actions>
-    </Modal>
-  );
-}
-
-/**
- * Registration codes for one category.
- *
- * Issue one — for the whole category or bound to one institution — hand it to the people
- * who run the stations, and watch the stations arrive. Each row says who used it and
- * whether their station has been verified yet.
- */
-function CodesDialog({ sector, onClose, push }: { sector: SectorRow; onClose: () => void; push: (message: string, tone?: 'ok' | 'error') => void }) {
-  const { t } = useTheme();
-  const [codes, setCodes] = useState<RegistrationCodeRow[] | null>(null);
-  const [institutions, setInstitutions] = useState<InstitutionRow[]>([]);
-  const [showSpent, setShowSpent] = useState(false);
-  const [issuing, setIssuing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ institutionId: '', label: '', grant: 1, maxUses: 1, expiresInDays: 90, note: '' });
-  const [copied, setCopied] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    emergencyApi.codes(sector.id, showSpent).then(r => setCodes(r.codes)).catch((caught: unknown) => push(err(caught, 'Could not load the codes.'), 'error'));
-  }, [sector.id, showSpent, push]);
-  useEffect(load, [load]);
-  useEffect(() => {
-    emergencyApi.searchInstitutions({ sectorId: sector.id, pageSize: 100 }).then(page => setInstitutions(page.items)).catch(() => setInstitutions([]));
-  }, [sector.id]);
-
-  const issue = () => {
-    setBusy(true);
-    emergencyApi.issueCode({ sectorId: sector.id, institutionId: form.institutionId || null, label: form.label || null, grant: form.grant, maxUses: form.maxUses, expiresInDays: form.expiresInDays || null, note: form.note || null })
-      .then(row => { push(`Code ${row.code} issued.`); setIssuing(false); setForm({ institutionId: '', label: '', grant: 1, maxUses: 1, expiresInDays: 90, note: '' }); load(); })
-      .catch((caught: unknown) => push(err(caught, 'Could not issue a code.'), 'error'))
-      .finally(() => setBusy(false));
-  };
-  const revoke = (row: RegistrationCodeRow) => {
-    setBusy(true);
-    emergencyApi.revokeCode(row.id).then(() => { push(`${row.code} withdrawn.`); load(); }).catch((caught: unknown) => push(err(caught, 'Could not withdraw it.'), 'error')).finally(() => setBusy(false));
-  };
-  const copy = (code: string) => {
-    try { void navigator.clipboard.writeText(code); setCopied(code); window.setTimeout(() => setCopied(null), 1500); } catch { /* the code is on screen */ }
-  };
-  const GRANT: Record<number, string> = { 1: 'Dispatcher', 2: 'Supervisor' };
-
-  return (
-    <Modal title={`Registration codes — ${sector.name}`} onClose={onClose} width={720}>
-      <div style={{ fontSize: 13, color: t.textMuted, lineHeight: 1.55, marginBottom: 12 }}>
-        Give a code to the people who run the stations. In the app they enter it, name their station, drop a pin and give its numbers — and they are on that station's desk from that moment. The station stays a draft until you verify it.
-      </div>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-        <Button tone="primary" onClick={() => setIssuing(v => !v)}>{issuing ? 'Cancel' : 'Issue a code'}</Button>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: t.textMuted, marginLeft: 'auto' }}>
-          <input type="checkbox" checked={showSpent} onChange={e => setShowSpent(e.target.checked)} /> Show spent and withdrawn
-        </label>
-      </div>
-      {issuing ? (
-        <Card style={{ marginBottom: 12 }}>
-          <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-            <Field label="For" hint="Bind it to one institution, or let each person name theirs.">
-              <select value={form.institutionId} onChange={e => setForm({ ...form, institutionId: e.target.value })} style={{ width: '100%', padding: '9px 10px', borderRadius: 10, border: `1px solid ${t.borderStrong}`, background: t.surfaceMuted, color: t.text, fontFamily: 'inherit', fontSize: 13 }}>
-                <option value="">Any institution in {sector.name}</option>
-                {institutions.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-              </select>
-            </Field>
-            <Field label="Label" hint="For your eye only."><Input value={form.label} onChange={v => setForm({ ...form, label: v })} placeholder="Western Area divisions" /></Field>
-            <Field label="Makes the person a">
-              <select value={form.grant} onChange={e => setForm({ ...form, grant: Number(e.target.value) })} style={{ width: '100%', padding: '9px 10px', borderRadius: 10, border: `1px solid ${t.borderStrong}`, background: t.surfaceMuted, color: t.text, fontFamily: 'inherit', fontSize: 13 }}>
-                <option value={1}>Dispatcher — works their station's desk</option>
-                <option value={2}>Supervisor — runs the institution's desk</option>
-              </select>
-            </Field>
-            <Field label="Stations it may register" hint="0 for no limit."><Input type="number" value={String(form.maxUses)} onChange={v => setForm({ ...form, maxUses: Math.max(0, Number(v) || 0) })} /></Field>
-            <Field label="Expires in days" hint="0 for never."><Input type="number" value={String(form.expiresInDays)} onChange={v => setForm({ ...form, expiresInDays: Math.max(0, Number(v) || 0) })} /></Field>
-          </div>
-          <Actions>
-            <Button tone="primary" disabled={busy} onClick={issue}>{busy ? 'Issuing…' : 'Issue'}</Button>
-          </Actions>
-        </Card>
-      ) : null}
-      {codes === null ? <Loading /> : codes.length === 0 ? (
-        <div style={{ fontSize: 13, color: t.textMuted }}>No codes yet for this category.</div>
-      ) : (
-        <div style={{ display: 'grid', gap: 8 }}>
-          {codes.map(row => (
-            <div key={row.id} style={{ border: `1px solid ${t.border}`, borderRadius: 12, padding: '10px 12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <code style={{ fontSize: 16, fontWeight: 800, letterSpacing: 1, color: row.usable ? t.text : t.textSubtle, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>{row.code}</code>
-                <Button size="sm" tone="subtle" onClick={() => copy(row.code)}>{copied === row.code ? 'Copied' : 'Copy'}</Button>
-                {row.usable ? <Pill tone="success">Live</Pill> : row.active ? <Pill tone="neutral">Spent</Pill> : <Pill tone="danger">Withdrawn</Pill>}
-                <Pill tone="info">{GRANT[row.grant] ?? 'Dispatcher'}</Pill>
-                <span style={{ flex: 1 }} />
-                {row.usable ? <Button size="sm" tone="danger" disabled={busy} onClick={() => revoke(row)}>Withdraw</Button> : null}
-              </div>
-              <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 5 }}>
-                {row.institutionName ?? `Any institution in ${row.sectorName}`}{row.label ? ` · ${row.label}` : ''} · used {row.uses}{row.maxUses ? ` of ${row.maxUses}` : ''}{row.expiresAt ? ` · expires ${fmtDateTime(row.expiresAt)}` : ' · never expires'}{row.issuedByName ? ` · issued by ${row.issuedByName}` : ''}
-              </div>
-              {row.registrations.length > 0 ? (
-                <div style={{ marginTop: 8, display: 'grid', gap: 4 }}>
-                  {row.registrations.map(r => (
-                    <div key={r.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, flexWrap: 'wrap' }}>
-                      <strong style={{ color: t.text }}>{r.facilityName}</strong>
-                      <span style={{ color: t.textMuted }}>{r.institutionName} · {r.personName}{r.personPhone ? ` · ${r.personPhone}` : ''} · {fmtDateTime(r.registeredAt)}</span>
-                      {r.facilityVerified ? <Pill tone="success">Verified</Pill> : <Pill tone="warning">Awaiting verification</Pill>}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
             </div>
           ))}
         </div>

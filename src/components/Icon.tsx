@@ -55,6 +55,16 @@ const ICONS = {
   eyeOff: 'M4 4l16 16 M10 5.9A9.6 9.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.6 4.3 M6.4 7.6A17 17 0 0 0 2 12s3.6 6.5 10 6.5a9.9 9.9 0 0 0 3.4-.6',
   at: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z M15.5 12v1.8a2.7 2.7 0 0 0 5.4 0V12a8.9 8.9 0 1 0-3.6 7.2',
   warn: 'M12 4 2.5 20.5h19L12 4Z M12 10v4 M12 17.2v.3',
+  // The rail's open/closed marker for a category.
+  chevron: 'M9 6l6 6-6 6',
+  // A building with a door: an institution is an organisation with an address, not a person.
+  building: 'M5 21V4h9v17 M14 9h5v12 M3 21h18 M8 8h3 M8 12h3 M8 16h3 M16.5 13h.5 M16.5 17h.5',
+  // A map pin: a place, as opposed to the organisation that works in it.
+  pin: 'M12 21s6.5-5.8 6.5-11A6.5 6.5 0 0 0 5.5 10c0 5.2 6.5 11 6.5 11Z M12 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z',
+  // Sliders: the settings a person turns, not a gear that looks like every other app.
+  sliders: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5',
+  // Magnifier for the rail's own finder is `search`; this is a command key hint.
+  close: 'M6 6l12 12 M18 6 6 18',
 } as const;
 
 export type IconName = keyof typeof ICONS;

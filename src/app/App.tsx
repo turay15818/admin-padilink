@@ -36,6 +36,11 @@ import { Payments } from '../pages/Payments';
 import { Ambassadors } from '../pages/Ambassadors';
 import { Messages } from '../pages/Messages';
 import { Content } from '../pages/Content';
+import { ListingCategories } from '../pages/ListingCategories';
+import { ListingReview } from '../pages/ListingReview';
+import { ListingRules } from '../pages/ListingRules';
+import { ListingRatings } from '../pages/ListingRatings';
+import { Launcher } from '../pages/Launcher';
 import { Learn } from '../pages/Learn';
 import { Broadcasts } from '../pages/Broadcasts';
 import { NotificationEnginePage } from '../pages/NotificationEngine';
@@ -51,9 +56,28 @@ import { EmergencyAnalytics } from '../pages/EmergencyAnalytics';
 import { EmergencyVerification } from '../pages/EmergencyVerification';
 import { EmergencyDesk } from '../pages/EmergencyDesk';
 import { EmergencyDispatchers } from '../pages/EmergencyDispatchers';
+import { EmergencyPlaces } from '../pages/EmergencyPlaces';
+import { EmergencyRegistration } from '../pages/EmergencyRegistration';
 import { EmergencyFleet } from '../pages/EmergencyFleet';
 import { EmergencyCommand } from '../pages/EmergencyCommand';
 import { EmergencyCategories } from '../pages/EmergencyCategories';
+import { TrafficOverview } from '../pages/TrafficOverview';
+import { TrafficRoads } from '../pages/TrafficRoads';
+import { TrafficReports } from '../pages/TrafficReports';
+import { TrafficClosures } from '../pages/TrafficClosures';
+import { TrafficQuality } from '../pages/TrafficQuality';
+import { TrafficPlaces } from '../pages/TrafficPlaces';
+import { TrafficModes } from '../pages/TrafficModes';
+import { TrafficStands } from '../pages/TrafficStands';
+import { TrafficRiders } from '../pages/TrafficRiders';
+import { TrafficRiderReview } from '../pages/TrafficRiderReview';
+import { TrafficRiderAgents } from '../pages/TrafficRiderAgents';
+import { TrafficRideReports } from '../pages/TrafficRideReports';
+import { TrafficBenchmarks } from '../pages/TrafficBenchmarks';
+import { TrafficReadiness } from '../pages/TrafficReadiness';
+import { TrafficPrivacy } from '../pages/TrafficPrivacy';
+import { SealingKeys } from '../pages/SealingKeys';
+import { TrafficAudit } from '../pages/TrafficAudit';
 import { Navigation } from '../pages/Navigation';
 import { Ledger } from '../pages/Ledger';
 import { Reports } from '../pages/Reports';
@@ -124,6 +148,11 @@ export function App() {
           <Route path="/ambassadors" element={<Ambassadors />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/content" element={<Content identity={identity} />} />
+          <Route path="/listing-categories" element={<ListingCategories identity={identity} />} />
+          <Route path="/listing-review" element={<ListingReview identity={identity} />} />
+          <Route path="/launcher" element={<Launcher identity={identity} />} />
+          <Route path="/listing-ratings" element={<ListingRatings identity={identity} />} />
+          <Route path="/listing-rules" element={<ListingRules identity={identity} />} />
           <Route path="/learn" element={<Learn identity={identity} />} />
           <Route path="/notifications" element={<NotificationEnginePage />} />
           <Route path="/broadcasts" element={<Broadcasts identity={identity} />} />
@@ -143,10 +172,30 @@ export function App() {
           <Route path="/emergency/verification" element={<EmergencyVerification identity={identity} />} />
           <Route path="/emergency/desk" element={<EmergencyDesk identity={identity} />} />
           <Route path="/emergency/dispatchers" element={<EmergencyDispatchers identity={identity} />} />
+          <Route path="/emergency/registration" element={<EmergencyRegistration identity={identity} />} />
+          <Route path="/emergency/places" element={<EmergencyPlaces identity={identity} />} />
           <Route path="/emergency/fleet" element={<EmergencyFleet identity={identity} />} />
           <Route path="/emergency/command" element={<EmergencyCommand identity={identity} />} />
           <Route path="/emergency/analytics" element={<EmergencyAnalytics identity={identity} />} />
           <Route path="/emergency/categories" element={<EmergencyCategories identity={identity} />} />
+          <Route path="/traffic" element={<TrafficOverview identity={identity} />} />
+          <Route path="/traffic/roads" element={<TrafficRoads identity={identity} />} />
+          <Route path="/traffic/import" element={<TrafficRoads identity={identity} startImporting />} />
+          <Route path="/traffic/places" element={<TrafficPlaces identity={identity} />} />
+          <Route path="/traffic/modes" element={<TrafficModes identity={identity} />} />
+          <Route path="/traffic/stands" element={<TrafficStands identity={identity} />} />
+          <Route path="/traffic/riders" element={<TrafficRiders identity={identity} />} />
+          <Route path="/traffic/riders/agents" element={<TrafficRiderAgents identity={identity} />} />
+          <Route path="/traffic/riders/reports" element={<TrafficRideReports identity={identity} />} />
+          <Route path="/traffic/riders/:id" element={<TrafficRiderReview identity={identity} />} />
+          <Route path="/traffic/benchmarks" element={<TrafficBenchmarks identity={identity} />} />
+          <Route path="/traffic/readiness" element={<TrafficReadiness identity={identity} />} />
+          <Route path="/traffic/reports" element={<TrafficReports identity={identity} />} />
+          <Route path="/traffic/closures" element={<TrafficClosures identity={identity} />} />
+          <Route path="/traffic/quality" element={<TrafficQuality identity={identity} />} />
+          <Route path="/traffic/privacy" element={<TrafficPrivacy identity={identity} />} />
+          <Route path="/traffic/audit" element={<TrafficAudit identity={identity} />} />
+          <Route path="/security/keys" element={<SealingKeys identity={identity} />} />
           <Route path="/navigation" element={<Navigation identity={identity} />} />
           <Route path="/settings" element={<Governance identity={identity} />} />
           <Route path="/account" element={<Account identity={identity} />} />

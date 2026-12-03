@@ -6,6 +6,7 @@
  * colour. Everything paints from the one skin in theme.ts.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { holdScreen } from './modalLock';
 import { T } from './theme';
 
 /* ---------- text ---------- */
@@ -174,6 +175,8 @@ export function Actions({ children, left }: { children: ReactNode; left?: ReactN
 /* ---------- overlays ---------- */
 
 export function Modal({ title, onClose, width = 520, children }: { title: string; onClose: () => void; width?: number; children: ReactNode }) {
+  // The pages behind a dialog stop refetching while it is open, so a report coming in cannot reload the form away.
+  useEffect(() => holdScreen(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);

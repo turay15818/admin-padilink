@@ -9,6 +9,7 @@
  * built while the module is still switched off — the first phase happens before the tab.</p>
  */
 import { securePost } from './secure';
+import type { GeoDistrict, GeoPicker, GeoRegion } from '../geo/area';
 
 const BASE = '/api/v1/secure/admin/console/emergency';
 
@@ -82,6 +83,8 @@ export type FacilityRow = {
   parentFacilityId?: string | null; parentFacilityName?: string | null;
   /** How many offices report to this one, directly. */
   subOffices?: number;
+  /** The chiefdom the office stands in; empty until it has been placed. The Western Area has none. */
+  chiefdomId?: string | null; chiefdomName?: string | null;
 };
 
 export type SaveFacility = {
@@ -89,6 +92,7 @@ export type SaveFacility = {
   /** Make this a sub-office of another office in the same institution. Empty means top level. */
   parentFacilityId?: string | null;
   healthFacilityId?: string | null; placeId?: string | null; districtSlug?: string | null;
+  chiefdomId?: string | null; clearChiefdom?: boolean;
   community?: string | null; address?: string | null; landmark?: string | null;
   coverage: number; coverageRadiusKm?: number | null; coverageDistrictSlug?: string | null; coverageNote?: string | null;
   hours: number; hoursText?: string | null; holidayNote?: string | null; alwaysOnEmergencyUnit: boolean;
@@ -155,12 +159,28 @@ export const STATED_BY: Record<number, string> = { 1: 'Our team', 2: 'The instit
 export type SampleSummary = { institutions: number; facilities: number; contacts: number };
 
 /** A registration code: issued for one category, redeemed by a station's own people from the app. */
-export type RegistrationRow = { id: string; personName: string; personPhone: string | null; institutionName: string; facilityId: string; facilityName: string; facilityVerified: boolean; registeredAt: string };
+export type RegistrationRow = { id: string; personName: string; personPhone: string | null; institutionName: string; facilityId: string; facilityName: string; facilityVerified: boolean; registeredAt: string; reference: string; review: number };
 export type RegistrationCodeRow = {
   id: string; code: string; sectorId: string; sectorCode: string; sectorName: string; institutionId: string | null; institutionName: string | null;
   label: string | null; grant: number; maxUses: number; uses: number; expiresAt: string | null; active: boolean; usable: boolean; note: string | null;
   issuedByName: string | null; issuedAt: string; registrations: RegistrationRow[];
+  issuedTo: string | null; regionSlug: string | null; districtSlug: string | null; chiefdomId: string | null; areaWords: string; maxOfficesPerPerson: number;
 };
+
+/** Where an application has got to: 1 waiting · 2 sent back · 3 approved · 4 refused. */
+export const REVIEW_WORDS: Record<number, string> = { 1: 'Waiting', 2: 'Sent back', 3: 'Approved', 4: 'Refused' };
+export type RegistrationCheckItem = { key: string; label: string; ok: boolean; detail: string | null };
+export type RegistrationReviewRow = {
+  id: string; reference: string; review: number; reviewNote: string | null; registeredAt: string; reviewedAt: string | null; reviewedBy: string | null;
+  personName: string; personPhone: string | null; code: string; codeLabel: string | null; issuedTo: string | null; sectorName: string; sectorCode: string;
+  institutionId: string; institutionName: string; institutionVerified: boolean; institutionNew: boolean;
+  facilityId: string; facilityName: string; facilityKind: number; headOffice: boolean; parentName: string | null;
+  regionName: string | null; districtSlug: string | null; districtName: string | null; chiefdomName: string | null; community: string | null; address: string | null;
+  latitude: number | null; longitude: number | null; publicPhone: string | null; contactCount: number; capabilityCount: number;
+  facilityVerified: boolean; facilityStatus: number; completeness: number; checks: RegistrationCheckItem[];
+};
+export type RegistrationQueue = { rows: RegistrationReviewRow[]; counts: { pending: number; changesRequested: number; approved: number; rejected: number } };
+export type RegistrationQueueQuery = { review?: number | null; sectorId?: string | null; districtSlug?: string | null; search?: string | null };
 /** A sentence a reporter can pick — the console's own list, per category. */
 export type SituationRow = { id: string; code: string; sectorId: string; sectorCode: string; sectorName: string; words: string; severity: number; capability: string | null; alsoSectorCode: string | null; sensitive: boolean; sort: number; active: boolean };
 export type SaveSituation = { id?: string | null; sectorId: string; code?: string | null; words: string; severity: number; capability?: string | null; alsoSectorCode?: string | null; sensitive: boolean; sort: number; active: boolean };
@@ -177,7 +197,11 @@ export type NationalResult = {
   lines: NationalLine[]; notes: string[];
 };
 
-export type IssueCode = { sectorId: string; institutionId?: string | null; label?: string | null; grant?: number; maxUses?: number; expiresInDays?: number | null; note?: string | null };
+export type IssueCode = {
+  sectorId: string; institutionId?: string | null; label?: string | null; grant?: number; maxUses?: number; expiresInDays?: number | null; note?: string | null;
+  issuedTo?: string | null; regionSlug?: string | null; districtSlug?: string | null; chiefdomId?: string | null; maxOfficesPerPerson?: number;
+  count?: number; districtSlugs?: string[];
+};
 
 export const emergencyApi = {
   overview: () => securePost<DirectoryOverview>(`${BASE}/overview`, {}),
@@ -194,6 +218,9 @@ export const emergencyApi = {
   saveSituation: (body: SaveSituation) => securePost<SituationRow>(`${BASE}/situations/save`, body),
   codes: (sectorId?: string | null, includeSpent = false) => securePost<{ codes: RegistrationCodeRow[] }>(`${BASE}/codes`, { sectorId: sectorId ?? null, includeSpent }),
   issueCode: (body: IssueCode) => securePost<RegistrationCodeRow>(`${BASE}/codes/issue`, body),
+  issueCodes: (body: IssueCode) => securePost<{ codes: RegistrationCodeRow[] }>(`${BASE}/codes/issue-many`, body),
+  registrationQueue: (body: RegistrationQueueQuery) => securePost<RegistrationQueue>(`${BASE}/registrations`, body),
+  decideRegistration: (body: { id: string; decision: 1 | 2 | 3; note?: string | null; verifyInstitution?: boolean }) => securePost<RegistrationReviewRow>(`${BASE}/registrations/decide`, body),
   revokeCode: (id: string, reason?: string | null) => securePost<RegistrationCodeRow>(`${BASE}/codes/revoke`, { id, reason: reason ?? null }),
   saveType: (body: Partial<InstitutionTypeRow> & { name: string; code: string }) => securePost<InstitutionTypeRow>(`${BASE}/types/save`, body),
 
@@ -225,6 +252,12 @@ export const emergencyApi = {
 
   saveCapabilities: (facilityId: string, claims: CapabilityClaim[], unitId?: string | null) =>
     securePost<FacilityDetail>(`${BASE}/capabilities/save`, { facilityId, unitId: unitId ?? null, claims }),
+
+  /** Region, district, chiefdom and (for the named institution) office — the whole country, for the head of administration. */
+  geography: (institutionId?: string | null) => securePost<GeoPicker>(`${BASE}/geography`, { institutionId: institutionId ?? null }),
+  chiefdoms: (districtSlug?: string | null, includeRetired = true) => securePost<ChiefdomsView>(`${BASE}/chiefdoms/search`, { districtSlug: districtSlug ?? null, includeRetired }),
+  saveChiefdom: (body: { id?: string | null; districtSlug: string; name: string; active: boolean }) => securePost<ChiefdomRow>(`${BASE}/chiefdoms/save`, body),
+  removeChiefdom: (id: string, reason?: string) => securePost<boolean>(`${BASE}/chiefdoms/remove`, { id, reason: reason ?? null }),
 
   /** An institution's desk, as its own supervisor would manage it — the same service, the institution named. */
   people: (institutionId: string) => securePost<InstitutionPeople>(`${BASE}/people`, { institutionId }),
@@ -349,12 +382,21 @@ export type EvidenceRow = { id: string; kind: number; fileName: string; contentT
 export type EvidenceFile = { id: string; fileName: string; contentType: string; bytes: number; base64: string };
 export const EVIDENCE_KIND: Record<number, string> = { 1: 'Photo', 2: 'Video', 3: 'Recording', 4: 'Document' };
 
+export type ChiefdomRow = { id: string; districtSlug: string; districtName: string; regionSlug: string; name: string; active: boolean; offices: number; people: number };
+export type ChiefdomsView = { regions: GeoRegion[]; districts: GeoDistrict[]; chiefdoms: ChiefdomRow[] };
+
 export type DeskAccess = { isDispatcher: boolean; national: boolean; institutionName: string | null; institutionId: string | null; role: number };
 
 export type DispatcherRow = {
   id: string; userId: string; name: string; email: string | null; phone: string | null;
   institutionId: string; institutionName: string; facilityId: string | null; facilityName: string | null;
   role: number; title: string | null; active: boolean; lastSeenAt: string | null;
+  districtSlug?: string | null; districtName?: string | null; regionSlug?: string | null; regionName?: string | null;
+  chiefdomId?: string | null; chiefdomName?: string | null;
+  /** 1 station · 2 district · 3 headquarters · 5 chiefdom · 6 region. */
+  level?: number;
+  /** Where the desk is, in words: "Kenema Police Station · Nongowa chiefdom · Kenema district". */
+  placeWords?: string | null;
 };
 
 /* ---------- an institution's desk, as people ---------- */
@@ -366,22 +408,37 @@ export type DeskPerson = {
   manageable: boolean;
   /** False when the account has no e-mail: no sign-in code can reach them, so no command centre. */
   canSignIn: boolean;
+  /** 1 station · 2 district command · 3 headquarters · 5 chiefdom command · 6 regional command. The deepest place the binding carries. */
+  level?: number;
+  districtSlug?: string | null; districtName?: string | null; regionSlug?: string | null; regionName?: string | null;
+  chiefdomId?: string | null; chiefdomName?: string | null;
+  /** Where they stand, in words: "Kenema Police Station, Nongowa chiefdom, Kenema district". */
+  placeWords?: string | null;
 };
 export type InstitutionPeople = {
   institutionId: string; institutionName: string; canManage: boolean; facilities: { id: string; name: string; districtSlug: string | null }[]; people: DeskPerson[];
   managesFacilityId: string | null; managesFacilityName: string | null; commandUrl: string | null;
+  level?: number;
+  /** The levels the person asking may appoint to, and what each is called. */
+  levels?: { level: number; label: string; hint: string }[] | null;
+  /** The cascading picker — for the console, the whole country. */
+  geography?: GeoPicker | null;
 };
 /**
  * What a desk role is called, given where the binding sits. A supervisor of the whole
  * institution is its administrator — they profile everybody else; a supervisor of one
  * station runs that station's desk and the offices under it.
  */
-export const deskRoleWords = (role: number, facilityId: string | null | undefined) => (role === 2 ? (facilityId ? 'Station supervisor' : 'Institution admin') : role === 3 ? 'View only' : 'Dispatcher');
+export const deskRoleWords = (role: number, facilityId: string | null | undefined, level?: number | null) => {
+  const rung = level ?? (facilityId ? 1 : 3);
+  const admin = rung === 1 ? 'Station supervisor' : rung === 2 ? 'District administrator' : rung === 5 ? 'Chiefdom administrator' : rung === 6 ? 'Regional administrator' : 'Institution admin';
+  return role === 2 ? admin : role === 3 ? 'View only' : 'Dispatcher';
+};
 export type PersonLookup = { found: boolean; userId: string | null; name: string | null; maskedEmail: string | null; maskedPhone: string | null; alreadyOnDesk: boolean; message: string };
 export type SavePerson = {
   id?: string | null; institutionId: string; userId?: string | null;
   newAccount?: { firstName: string; lastName: string; email: string; phone?: string | null } | null;
-  facilityId?: string | null; role: number; title?: string | null; active: boolean;
+  facilityId?: string | null; districtSlug?: string | null; chiefdomId?: string | null; regionSlug?: string | null; role: number; title?: string | null; active: boolean;
 };
 export type PersonSaved = { person: DeskPerson; accountCreated: boolean; emailSent: boolean; message: string };
 
@@ -409,7 +466,7 @@ export const deskApi = {
     securePost<DeskIncident>(`${DESK}/desk/location`, body),
 
   dispatchers: (institutionId?: string | null) => securePost<{ dispatchers: DispatcherRow[] }>(`${BASE}/dispatchers/search`, { institutionId: institutionId ?? null }),
-  saveDispatcher: (body: { id?: string | null; userLookup?: string | null; userId?: string | null; institutionId: string; facilityId?: string | null; role: number; title?: string | null; active: boolean }) =>
+  saveDispatcher: (body: { id?: string | null; userLookup?: string | null; userId?: string | null; institutionId: string; facilityId?: string | null; districtSlug?: string | null; chiefdomId?: string | null; regionSlug?: string | null; role: number; title?: string | null; active: boolean }) =>
     securePost<DispatcherRow>(`${BASE}/dispatchers/save`, body),
   removeDispatcher: (id: string, reason?: string) => securePost<boolean>(`${BASE}/dispatchers/remove`, { id, reason: reason ?? null }),
 };

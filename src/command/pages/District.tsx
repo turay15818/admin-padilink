@@ -54,7 +54,7 @@ export function District() {
 
   const d = data?.district;
   const labels = data?.trend.map(x => x.day.slice(5, 10)) ?? [];
-  const home = access.level === 2 && access.districtSlug === slug;
+  const home = (access.level === 2 && access.districtSlug === slug) || access.level === 5;
 
   return (
     <div style={{ display: 'grid', gap: 12 }}>

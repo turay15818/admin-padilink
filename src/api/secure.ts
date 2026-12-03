@@ -30,9 +30,14 @@ function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
 
 /* ---------- server public key ---------- */
 let publicKeyCache: string | null = null;
+let publicKeyFetchedAt = 0;
+
+// The platform changes its sealing key every month or so and keeps the old one for a while.
+// A console tab left open for days must not find that out the hard way.
+const PUBLIC_KEY_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 async function publicKeyPem(): Promise<string> {
-  if (publicKeyCache) return publicKeyCache;
+  if (publicKeyCache && Date.now() - publicKeyFetchedAt < PUBLIC_KEY_MAX_AGE_MS) return publicKeyCache;
   const response = await fetch(`${config.apiBaseUrl}/api/v1/security/public-key`, {
     headers: { Accept: 'application/json' },
   });
@@ -43,6 +48,7 @@ async function publicKeyPem(): Promise<string> {
     throw new ApiError('Could not load the security key from the API.', response.status);
   }
   publicKeyCache = pem;
+  publicKeyFetchedAt = Date.now();
   return pem;
 }
 
@@ -102,6 +108,20 @@ async function unseal<T>(text: string, keyBytes: Uint8Array<ArrayBuffer>): Promi
  * out, and the only symptom is a refusal that reads like a wrong password.
  */
 export async function securePost<T>(path: string, payload: unknown): Promise<T> {
+  try {
+    return await sealedPost<T>(path, payload);
+  } catch (error) {
+    // The key was changed under us: fetch the new one and send the same thing again, once. The
+    // first attempt was refused before anything was read, so nothing happened twice.
+    if (error instanceof ApiError && error.status === 400 && /could not be decrypted/i.test(error.message)) {
+      publicKeyCache = null;
+      return await sealedPost<T>(path, payload);
+    }
+    throw error;
+  }
+}
+
+async function sealedPost<T>(path: string, payload: unknown): Promise<T> {
   const { envelope, keyBytes } = await seal(payload);
   const session = loadSession();
   const headers: Record<string, string> = {

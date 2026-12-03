@@ -6,6 +6,12 @@ const BASE = '/api/v1/secure/admin/console';
 const DASHBOARD = '/api/v1/secure/admin/dashboard';
 const SKILLS_MAP = '/api/v1/secure/admin/skills-map';
 const ADVERTS = '/api/v1/secure/admin/adverts';
+const LISTING_CATEGORIES = '/api/v1/secure/admin/listing-categories';
+const LISTING_REVIEW = '/api/v1/secure/admin/listing-review';
+const LISTING_RULES = '/api/v1/secure/admin/listing-rules';
+const LISTING_RATINGS = '/api/v1/secure/admin/listing-ratings';
+const LAUNCHER = '/api/v1/secure/admin/launcher';
+const LISTING_OWNER_CHECKS = '/api/v1/secure/admin/listing-owner-checks';
 const AUTH = '/api/v1/admin/session';
 const CONTACT = '/api/v1/secure/admin/contact-messages';
 const THREATS = '/api/v1/secure/admin/threats';
@@ -197,6 +203,11 @@ export type ContentRow = {
   viewCount: number; responseCount: number; openReportCount: number;
   removed: boolean; removedReason: string | null; removedByName: string | null; removedAt: string | null;
   expiresAt: string | null; dateCreated: string;
+  /** A listing posted for someone else: pending, confirmed, denied or unreachable. Null otherwise. */
+  ownerCheck: string | null;
+  /** Who the poster says owns it, and the number to ring. Console only. */
+  ownerContactName: string | null;
+  ownerContactPhone: string | null;
 };
 
 export type ContentPage = {
@@ -1262,6 +1273,104 @@ export type DocumentPage = {
 export const DocumentStatus = {
   Pending: 1, Scanning: 2, Scanned: 3, Approved: 4, Rejected: 5, Expired: 6,
 } as const;
+
+/* ---------- listing categories ---------- */
+
+/** The form a category asks for: the questions a poster is made to answer. */
+export type ListingTemplate = 'general' | 'home-rent' | 'land' | 'property';
+
+export const LISTING_TEMPLATES: { value: ListingTemplate; label: string; hint: string }[] = [
+  { value: 'general', label: 'General', hint: 'Title, description, price and photos. Most things.' },
+  { value: 'home-rent', label: 'Home to rent', hint: 'Adds bedrooms, bathrooms, furnished and rent period.' },
+  { value: 'land', label: 'Land', hint: 'Adds plot size and whether there are title papers.' },
+  { value: 'property', label: 'Property', hint: 'Adds the kind of building. Offices, shops, houses for sale.' },
+];
+
+export type ListingCategoryRow = {
+  code: number; slug: string; name: string; icon: string; hint: string;
+  template: ListingTemplate; allowsViewings: boolean; enabled: boolean; builtIn: boolean; sortOrder: number;
+  disabledReason: string | null; disabledAt: string | null;
+  liveCount: number; totalCount: number;
+  /** Posters must have passed the ID check before they can post here. */
+  requiresIdentity: boolean;
+  /** Every new listing here goes in front of a person. */
+  alwaysReview: boolean;
+  /** Photos a listing here must carry, 0 to 8. */
+  minPhotos: number;
+};
+
+export type ListingCategoryWrite = {
+  name: string; icon: string; hint: string; template: ListingTemplate; allowsViewings: boolean;
+  requiresIdentity: boolean; alwaysReview: boolean; minPhotos: number;
+};
+
+export type CategoryRulesSet = { requiresIdentity: boolean; alwaysReview: boolean; minPhotos: number };
+export type RecommendedRule = {
+  code: number; name: string; template: string;
+  current: CategoryRulesSet; recommended: CategoryRulesSet;
+  /** Plain words, empty when the category already meets the suggestion. */
+  changes: string[]; why: string;
+};
+
+export type LauncherKind = 'route' | 'ask' | 'function' | 'link';
+export type LauncherAudience = 'everyone' | 'signed_in' | 'guests';
+export type LauncherAction = {
+  id: string; key: string; label: string; hint: string | null; glyph: string; kind: LauncherKind; target: string; targetLabel: string;
+  screens: string[]; audience: LauncherAudience; feature: string | null; needsAi: boolean; primary: boolean; badge: string | null;
+  sortOrder: number; enabled: boolean; startsAt: string | null; endsAt: string | null; taps: number; lastTapAt: string | null;
+  builtIn: boolean; live: boolean;
+};
+export type LauncherWrite = {
+  key?: string | null; label: string; hint: string | null; glyph: string; kind: LauncherKind; target: string; screens: string[];
+  audience: LauncherAudience; feature: string | null; needsAi: boolean; primary: boolean; badge: string | null;
+  enabled: boolean; startsAt: string | null; endsAt: string | null;
+};
+export type LauncherChoice = { key: string; label: string; description: string; signedIn: boolean; feature: string | null };
+export type LauncherCatalogue = {
+  routes: LauncherChoice[]; functions: LauncherChoice[]; glyphs: string[]; kinds: string[]; audiences: string[];
+  features: LauncherChoice[]; maxActions: number;
+};
+export type LauncherShown = {
+  key: string; label: string; hint: string | null; glyph: string; kind: string; target: string; primary: boolean;
+  badge: string | null; needsAi: boolean; contextual: boolean;
+};
+export type LauncherPreview = {
+  screen: string; signedIn: boolean; enabled: boolean; shown: LauncherShown[]; hidden: { key: string; label: string; reason: string }[];
+};
+export type LauncherSettings = { enabled: boolean; title: string; placeholder: string };
+
+export type RatingBucket = 'reported' | 'low' | 'hidden' | 'all';
+export type RatingRow = {
+  id: string; stars: number; comment: string | null; replyText: string | null;
+  sellerUserId: string; sellerName: string; raterUserId: string; raterName: string;
+  listingId: string; listingTitle: string; dateCreated: string;
+  reportedAt: string | null; reportNote: string | null;
+  hidden: boolean; hiddenAt: string | null; hiddenReason: string | null; hiddenByName: string | null;
+};
+export type RatingPage = { items: RatingRow[]; total: number; page: number; pageSize: number };
+
+export type BannedWordAction = 'flag' | 'block';
+export type BannedWordRow = { id: string; phrase: string; action: BannedWordAction; note: string | null; added: string; addedBy: string | null };
+export type BannedWordWrite = { phrase: string; action: BannedWordAction; note?: string | null };
+export type RulesCheckHit = { code: string; title: string; why: string; action: BannedWordAction | null };
+export type RulesCheck = { words: RulesCheckHit[]; signs: RulesCheckHit[]; wouldBlock: boolean; wouldQueue: boolean; weight: number };
+
+export type ReviewBucket = 'needs_review' | 'papers' | 'cleared' | 'all';
+export type ReviewSign = { code: string; title: string; why: string; weight: number };
+export type ReviewProof = {
+  id: string; kind: string; kindName: string; status: string; reviewNote: string | null; bytes: number; contentType: string;
+  addedAt: string; reviewedAt: string | null; sameFileElsewhere: boolean;
+};
+export type ReviewRow = {
+  listingId: string; title: string; category: string; city: string | null; price: number | null; currencyCode: string; rentPeriod: string | null;
+  state: string; weight: number; signs: ReviewSign[]; flaggedAt: string | null; postedAt: string; status: string;
+  posterUserId: string; posterName: string; posterContact: string | null; posterIdentityVerified: boolean; posterMemberSince: string; posterListings: number;
+  postedFor: string; ownerCheck: string; openReports: number; duplicateOfId: string | null; duplicateOfTitle: string | null;
+  proofRequestedAt: string | null; proofRequestNote: string | null; reviewNote: string | null; proofs: ReviewProof[];
+};
+export type ReviewPage = {
+  items: ReviewRow[]; totalCount: number; pageIndex: number; pageSize: number; needsReview: number; papersWaiting: number; cleared: number;
+};
 
 /* ---------- adverts ---------- */
 
@@ -2656,6 +2765,158 @@ export const adminApi = {
   acceptInvite(token: string, name: string, password: string) {
     return securePost<{ message: string; email: string }>(`${AUTH}/invite/${encodeURIComponent(token)}/accept`,
       { name, password });
+  },
+
+  // ---- listing review ----
+  listingReview(bucket: ReviewBucket, search: string, pageIndex: number) {
+    const q = new URLSearchParams({ bucket, pageIndex: String(pageIndex), pageSize: '20' });
+    if (search.trim()) q.set('search', search.trim());
+    return apiRequest<ReviewPage>(`${LISTING_REVIEW}?${q.toString()}`);
+  },
+
+  clearListingReview(listingId: string, note: string) {
+    return apiRequest<ReviewRow>(`${LISTING_REVIEW}/${id(listingId)}/clear`, { method: 'POST', body: { note } });
+  },
+
+  askListingProof(listingId: string, note: string) {
+    return apiRequest<ReviewRow>(`${LISTING_REVIEW}/${id(listingId)}/ask-proof`, { method: 'POST', body: { note } });
+  },
+
+  decideListingProof(proofId: string, approve: boolean, note: string) {
+    return apiRequest<ReviewProof>(`${LISTING_REVIEW}/proofs/${id(proofId)}/decide`, { method: 'POST', body: { approve, note } });
+  },
+
+  /** A paper the poster attached. It is private: the file is fetched with the reviewer's token, never linked. */
+  async listingProofFile(proofId: string): Promise<Blob> {
+    const token = loadSession()?.accessToken;
+    const response = await fetch(`${config.apiBaseUrl}${LISTING_REVIEW}/proofs/${id(proofId)}/file`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined, cache: 'no-store',
+    });
+    if (!response.ok) throw new Error(response.status === 404 ? 'That paper is no longer stored.' : 'Could not open the paper.');
+    return response.blob();
+  },
+
+  // ---- listing categories ----
+  listingCategories() {
+    return apiRequest<ListingCategoryRow[]>(LISTING_CATEGORIES);
+  },
+
+  createListingCategory(body: ListingCategoryWrite) {
+    return apiRequest<ListingCategoryRow>(LISTING_CATEGORIES, { method: 'POST', body });
+  },
+
+  updateListingCategory(code: number, body: ListingCategoryWrite) {
+    return apiRequest<ListingCategoryRow>(`${LISTING_CATEGORIES}/${code}`, { method: 'PUT', body });
+  },
+
+  setListingCategoryEnabled(code: number, enabled: boolean, reason?: string | null) {
+    return apiRequest<ListingCategoryRow>(`${LISTING_CATEGORIES}/${code}/enabled`, { method: 'POST', body: { enabled, reason } });
+  },
+
+  reorderListingCategories(codes: number[]) {
+    return apiRequest<ListingCategoryRow[]>(`${LISTING_CATEGORIES}/order`, { method: 'POST', body: { codes } });
+  },
+
+  deleteListingCategory(code: number) {
+    return apiRequest<{ code: number }>(`${LISTING_CATEGORIES}/${code}`, { method: 'DELETE' });
+  },
+
+  recommendedListingRules() {
+    return apiRequest<RecommendedRule[]>(`${LISTING_CATEGORIES}/recommended-rules`);
+  },
+
+  /** Applies the board's suggestion to the named categories only. Nothing is applied by default. */
+  applyRecommendedListingRules(codes: number[]) {
+    return apiRequest<RecommendedRule[]>(`${LISTING_CATEGORIES}/recommended-rules`, { method: 'POST', body: { codes } });
+  },
+
+  // ---- floating button ----
+  launcherActions() {
+    return apiRequest<LauncherAction[]>(LAUNCHER);
+  },
+
+  launcherCatalogue() {
+    return apiRequest<LauncherCatalogue>(`${LAUNCHER}/catalogue`);
+  },
+
+  launcherPreview(screen: string, signedIn: boolean) {
+    const q = new URLSearchParams({ screen, signedIn: String(signedIn) });
+    return apiRequest<LauncherPreview>(`${LAUNCHER}/preview?${q.toString()}`);
+  },
+
+  launcherSettings() {
+    return apiRequest<LauncherSettings>(`${LAUNCHER}/settings`);
+  },
+
+  saveLauncherSettings(body: LauncherSettings) {
+    return apiRequest<LauncherSettings>(`${LAUNCHER}/settings`, { method: 'PUT', body });
+  },
+
+  createLauncherAction(body: LauncherWrite) {
+    return apiRequest<LauncherAction>(LAUNCHER, { method: 'POST', body });
+  },
+
+  updateLauncherAction(actionId: string, body: LauncherWrite) {
+    return apiRequest<LauncherAction>(`${LAUNCHER}/${id(actionId)}`, { method: 'PUT', body });
+  },
+
+  setLauncherActionEnabled(actionId: string, enabled: boolean) {
+    return apiRequest<LauncherAction>(`${LAUNCHER}/${id(actionId)}/enabled`, { method: 'POST', body: { enabled } });
+  },
+
+  reorderLauncherActions(ids: string[]) {
+    return apiRequest<LauncherAction[]>(`${LAUNCHER}/order`, { method: 'POST', body: { ids } });
+  },
+
+  deleteLauncherAction(actionId: string) {
+    return apiRequest<{ id: string }>(`${LAUNCHER}/${id(actionId)}`, { method: 'DELETE' });
+  },
+
+  // ---- listing ratings ----
+  listingRatings(status: RatingBucket, search: string, page: number) {
+    const q = new URLSearchParams({ status, page: String(page) });
+    if (search.trim()) q.set('search', search.trim());
+    return apiRequest<RatingPage>(`${LISTING_RATINGS}?${q.toString()}`);
+  },
+
+  hideListingRating(ratingId: string, reason: string) {
+    return apiRequest<RatingRow>(`${LISTING_RATINGS}/${id(ratingId)}/hide`, { method: 'POST', body: { reason } });
+  },
+
+  unhideListingRating(ratingId: string) {
+    return apiRequest<RatingRow>(`${LISTING_RATINGS}/${id(ratingId)}/unhide`, { method: 'POST' });
+  },
+
+  dismissListingRatingReport(ratingId: string) {
+    return apiRequest<RatingRow>(`${LISTING_RATINGS}/${id(ratingId)}/dismiss`, { method: 'POST' });
+  },
+
+  // ---- listing word list ----
+  listingWords() {
+    return apiRequest<BannedWordRow[]>(`${LISTING_RULES}/words`);
+  },
+
+  addListingWord(body: BannedWordWrite) {
+    return apiRequest<BannedWordRow>(`${LISTING_RULES}/words`, { method: 'POST', body });
+  },
+
+  changeListingWord(wordId: string, body: BannedWordWrite) {
+    return apiRequest<BannedWordRow>(`${LISTING_RULES}/words/${id(wordId)}`, { method: 'PUT', body });
+  },
+
+  removeListingWord(wordId: string) {
+    return apiRequest<{ removed: boolean }>(`${LISTING_RULES}/words/${id(wordId)}`, { method: 'DELETE' });
+  },
+
+  /** Paste an advert and see what the rules would do with it. Nothing is saved. */
+  checkListingText(title: string, description: string) {
+    return apiRequest<RulesCheck>(`${LISTING_RULES}/check`, { method: 'POST', body: { title, description } });
+  },
+
+  /** Support rang the owner of a listing posted for them and records what they said. */
+  answerListingOwnerCheck(listingId: string, confirm: boolean, note: string) {
+    return apiRequest<{ postedFor: string; relation: string | null; check: string }>(
+      `${LISTING_OWNER_CHECKS}/${id(listingId)}`, { method: 'POST', body: { confirm, note } });
   },
 
   // ---- adverts ----

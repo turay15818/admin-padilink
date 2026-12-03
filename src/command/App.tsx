@@ -28,10 +28,15 @@ import { Fleet } from './pages/Fleet';
 import { Roster } from './pages/Roster';
 import { Institution } from './pages/Institution';
 import { People } from './pages/People';
+import { CommandPage, CommandsPage } from './pages/Board';
+import { AfterActionsPage } from './pages/AfterAction';
+import { IntelPage } from './pages/Intel';
+import { GuardPage } from './pages/Guard';
 import { Analytics } from './pages/Analytics';
 import { Report } from './pages/Report';
 import { Settings } from './pages/Settings';
 import { AlarmRules } from './pages/AlarmRules';
+import { PersonEdit, PersonNew } from './pages/PersonForm';
 import { AlarmHistoryPage } from './pages/AlarmHistory';
 import { Districts } from './pages/Districts';
 import { District } from './pages/District';
@@ -84,6 +89,14 @@ export function App() {
             <Route path="/districts" element={<Districts />} />
             <Route path="/districts/:slug" element={<District />} />
             <Route path="/people" element={<People />} />
+            <Route path="/people/new" element={<PersonNew />} />
+            <Route path="/people/:id" element={<PersonEdit />} />
+            <Route path="/command" element={<CommandsPage />} />
+            <Route path="/command/reports" element={<AfterActionsPage />} />
+            <Route path="/command/:id" element={<CommandPage />} />
+            <Route path="/intel" element={<IntelPage />} />
+            <Route path="/intel/:id" element={<IntelPage />} />
+            <Route path="/guard" element={<GuardPage />} />
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/analytics/report" element={<Report />} />
             <Route path="/settings" element={<Settings />} />
@@ -113,6 +126,11 @@ const BASE_GROUPS: NavGroup[] = [
     { to: '/roster', label: 'Roster', icon: 'calendar', key: 'r', hint: 'Who is on when' },
     { to: '/people', label: 'People', icon: 'team', key: 'p', hint: 'Who signs in to this desk' },
   ] },
+  { title: 'Control', items: [
+    { to: '/command', label: 'Command', icon: 'compass', key: 'c', hint: 'Who is in command, the plan, the tasks, the report' },
+    { to: '/intel', label: 'Link analysis', icon: 'layers', key: 'l', hint: 'Records, links and what repeats' },
+    { to: '/guard', label: 'Guard', icon: 'shield', key: 'u', hint: 'The ledger, second keys, sessions and duress' },
+  ] },
   { title: 'Institution', items: [
     { to: '/institution', label: 'Institution', icon: 'building', key: 'i', hint: 'Profile, offices, departments, numbers' },
     { to: '/analytics', label: 'Analytics', icon: 'chart', key: 'a', hint: 'The report, every breakdown' },
@@ -128,8 +146,14 @@ function ladderGroup(access: Access, overview: HierarchyOverview | null): NavGro
   }
   if (level === 2) {
     const slug = overview?.homeDistrictSlug ?? access.districtSlug;
-    return slug ? { title: 'Command', items: [{ to: `/districts/${slug}`, label: 'My district', icon: 'sitemap', key: 'd', hint: 'Every station in your district' }] } : null;
+    return slug ? { title: 'Command', items: [{ to: `/districts/${slug}`, label: 'My district', icon: 'sitemap', key: 'd', hint: 'Every chiefdom and station in your district' }] } : null;
   }
+  if (level === 5) {
+    // A chiefdom command works from its district's page, which shows only the stations in its chiefdom.
+    const slug = overview?.homeDistrictSlug ?? access.districtSlug;
+    return slug ? { title: 'Command', items: [{ to: `/districts/${slug}`, label: 'My chiefdom', icon: 'sitemap', key: 'd', hint: 'Every station in your chiefdom' }] } : null;
+  }
+  if (level === 6) return { title: 'Command', items: [{ to: '/districts', label: 'My region', icon: 'sitemap', key: 'd', hint: 'Every district in your region' }] };
   if (level >= 3) return { title: 'Command', items: [{ to: '/districts', label: 'Districts', icon: 'sitemap', key: 'd', hint: 'All sixteen districts and their stations' }] };
   return null;
 }
@@ -137,7 +161,7 @@ function ladderGroup(access: Access, overview: HierarchyOverview | null): NavGro
 const RAIL_KEY = 'vacancy.command.rail';
 
 function Shell() {
-  const { access, socket, clock, tick, signOut, institutions, institutionId, institutionName, setInstitution } = useCommand();
+  const { access, socket, clock, beat: tick, signOut, institutions, institutionId, institutionName, setInstitution } = useCommand();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => { try { return window.localStorage.getItem(RAIL_KEY) === 'narrow'; } catch { return false; } });
   const [vitals, setVitals] = useState<DispatchQueue | null>(null);
@@ -201,7 +225,7 @@ function Shell() {
   const institution = institutions.find(i => i.id === institutionId) ?? null;
   const tone = SECTOR_TONES[(institution ? sectorToneGuess(institution.sectorCode) : sectorToneGuess(access.sectorCode)) ?? 'navy'];
   const roleWords = access.title ?? (access.national ? 'National desk' : access.role === 2 ? deskRoleWords(2, access.facilityName, access.level || null) : ROLE_WORDS[access.role] ?? 'Desk');
-  const scopeLine = access.national ? null : access.level === 1 ? access.facilityName : access.level === 2 ? `${access.districtName ?? 'District'} district` : access.level === 3 ? 'Nationwide' : null;
+  const scopeLine = access.national ? null : access.level === 1 ? access.facilityName : access.level === 2 ? `${access.districtName ?? 'District'} district` : access.level === 5 ? `${access.chiefdomName ?? 'Your'} chiefdom` : access.level === 6 ? (access.regionName ?? 'Your region') : access.level === 3 ? 'Nationwide' : null;
   const attentionNow = ladder?.attention.filter(a => a.weight === 'high').length ?? 0;
   const width = collapsed ? 68 : 240;
 
@@ -212,7 +236,7 @@ function Shell() {
     '/roster': fleet && fleet.rosteredNotOn > 0 ? <Badge tone="warn" title={`${fleet.rosteredNotOn} rostered but not on`}>{fleet.rosteredNotOn}</Badge> : null,
     '/districts': attentionNow > 0 ? <Badge tone="bad" title={`${attentionNow} to deal with now`}>{attentionNow}</Badge> : null,
     ...(ladder?.homeStationId ? { [`/stations/${ladder.homeStationId}`]: attentionNow > 0 ? <Badge tone="bad" title={`${attentionNow} to deal with now`}>{attentionNow}</Badge> : null } : {}),
-    ...(ladder?.homeDistrictSlug && ladder.level === 2 ? { [`/districts/${ladder.homeDistrictSlug}`]: attentionNow > 0 ? <Badge tone="bad" title={`${attentionNow} to deal with now`}>{attentionNow}</Badge> : null } : {}),
+    ...(ladder?.homeDistrictSlug && (ladder.level === 2 || ladder.level === 5) ? { [`/districts/${ladder.homeDistrictSlug}`]: attentionNow > 0 ? <Badge tone="bad" title={`${attentionNow} to deal with now`}>{attentionNow}</Badge> : null } : {}),
     '/institution': urgent > 0 ? <Badge tone="bad" title={`${urgent} to fix today`}>{urgent}</Badge> : readiness !== null && readiness < 85 ? <Badge tone="warn" title={`Readiness ${readiness} of 100`}>{readiness}</Badge> : null,
   }), [unowned, p1, openNow, fleet, urgent, readiness, attentionNow, ladder]);
 

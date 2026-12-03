@@ -40,7 +40,7 @@ export function Districts() {
 
   if (access.national && !institutionId) return <Panel><Empty>A national desk reads one institution's districts at a time. Pick one at the top of the rail.</Empty></Panel>;
   if (data && data.level === 1 && data.homeStationId) return <Navigate to={`/stations/${data.homeStationId}`} replace />;
-  if (data && data.level === 2 && data.homeDistrictSlug) return <Navigate to={`/districts/${data.homeDistrictSlug}`} replace />;
+  if (data && (data.level === 2 || data.level === 5) && data.homeDistrictSlug) return <Navigate to={`/districts/${data.homeDistrictSlug}`} replace />;
 
   const attention = data?.attention ?? [];
   const high = attention.filter(a => a.weight === 'high').length;

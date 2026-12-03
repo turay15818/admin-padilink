@@ -3,14 +3,15 @@
  * The rail carries the brand mark drawn as SVG so it needs no asset pipeline and stays
  * crisp at any zoom.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../theme/ThemeProvider';
 import { Button } from '../components/ui';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { setSession } from '../api/client';
 import { Forbidden } from '../pages/ErrorPage';
 import { adminApi, SETTINGS_CHANGED, type AdminIdentity, type PlatformStatus } from '../api/admin';
+import { NAV, activeItem, find, type NavCategory, type NavItem } from './nav';
 
 export function VacancyMark({ size = 30, onNavy = true }: { size?: number; onNavy?: boolean }) {
   const short = onNavy ? '#FFFFFF' : '#2A4E82';
@@ -21,149 +22,6 @@ export function VacancyMark({ size = 30, onNavy = true }: { size?: number; onNav
     </svg>
   );
 }
-
-// Drawn icons, not emoji: the rail has to match the front door, and an emoji font
-// renders differently on every operating system the console is opened from.
-/**
- * The rail, in groups.
- *
- * It was twenty-eight flat links, which is past the point where anybody reads a list — you
- * scan for the word you remember and give up if it is not in the first ten. Grouping does not
- * make the console smaller; it makes the SHAPE of it visible, so somebody looking for
- * "audiences" knows to look under Reach before they start reading.
- *
- * The order is by how often a working day touches them: what is happening now, then the
- * business, then the things you do TO people, then the things people do to you.
- */
-type NavItem = { to: string; label: string; icon: IconName; superOnly?: boolean };
-type NavGroup = { title: string; items: NavItem[] };
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    // Overview says what is waiting; This morning says what somebody who read everything
-    // would tell you about it; Mission Control says whether the machine is well. First,
-    // because they are the screens a day starts on.
-    title: 'Today',
-    items: [
-      { to: '/', label: 'Overview', icon: 'overview' },
-      { to: '/assistant', label: 'This morning', icon: 'spark' },
-      { to: '/mission-control', label: 'Mission Control', icon: 'pulse' },
-    ],
-  },
-  {
-    title: 'Grow',
-    items: [
-      { to: '/growth', label: 'Growth', icon: 'insights' },
-      { to: '/demand', label: 'What people wanted', icon: 'search' },
-      { to: '/ambassadors', label: 'Ambassadors', icon: 'people' },
-    ],
-  },
-  {
-    // Its own group, and named the thing it is. This started life as one renamed link inside
-    // a group called Reach, which was defensible on the grounds that Broadcasts already did
-    // compose, audience and history — and wrong, because the first thing anybody said about
-    // the engine was that they could not find it. A module nobody can see is not shipped.
-    title: 'Notification engine',
-    items: [
-      { to: '/notifications', label: 'Engine home', icon: 'pulse' },
-      { to: '/broadcasts', label: 'Compose & send', icon: 'advert' },
-      { to: '/audiences', label: 'Audiences', icon: 'people' },
-      { to: '/promos', label: 'Paid promos', icon: 'agreement' },
-    ],
-  },
-  {
-    // What is left of Reach: the placements that sit and wait to be scrolled past, as
-    // opposed to the engine above, which interrupts.
-    title: 'Reach',
-    items: [
-      { to: '/adverts', label: 'Adverts', icon: 'advert' },
-      { to: '/spotlight', label: 'Spotlight', icon: 'spark' },
-    ],
-  },
-  {
-    title: 'Inbox',
-    items: [
-      { to: '/support', label: 'Support chat', icon: 'people' },
-      { to: '/messages', label: 'Messages', icon: 'mail' },
-    ],
-  },
-  {
-    title: 'Marketplace',
-    items: [
-      { to: '/users', label: 'People', icon: 'people' },
-      { to: '/catalog', label: 'Services', icon: 'services' },
-      { to: '/bookings', label: 'Bookings', icon: 'booking' },
-      { to: '/content', label: 'Posted content', icon: 'content' },
-      { to: '/learn', label: 'Learn', icon: 'training' },
-      { to: '/documents', label: 'Documents', icon: 'certificate' },
-      { to: '/identity', label: 'Identity', icon: 'certificate' },
-      { to: '/vouches', label: 'Vouches', icon: 'certificate' },
-      { to: '/medical', label: 'Medical verification', icon: 'certificate' },
-      // The same job as the licence desk above, on places rather than people.
-      { to: '/facilities', label: 'Health facilities', icon: 'certificate' },
-      // Where those places come from: codes issued to people who walk to the gate, and the
-      // town-and-section tree they pick from when they get there.
-      { to: '/field', label: 'Field work', icon: 'certificate' },
-    ],
-  },
-  {
-    // The national response directory. Its own group, because it is its own programme: the
-    // institutions, stations, units and numbers an emergency is routed to, built before the
-    // module opens and chased for as long as it is on.
-    title: 'Emergency',
-    items: [
-      // The desk first: on a bad day it is the only screen anybody opens.
-      { to: '/emergency/desk', label: 'Desk', icon: 'flag' },
-      { to: '/emergency', label: 'Directory', icon: 'shield' },
-      { to: '/emergency/verification', label: 'Numbers to ring', icon: 'flag' },
-      { to: '/emergency/categories', label: 'Categories', icon: 'content' },
-      { to: '/emergency/dispatchers', label: 'Dispatchers', icon: 'account' },
-      { to: '/emergency/fleet', label: 'Fleet', icon: 'truck' },
-      { to: '/emergency/command', label: 'Command', icon: 'insights' },
-      { to: '/emergency/analytics', label: 'Analytics', icon: 'spark' },
-    ],
-  },
-  {
-    title: 'Money',
-    items: [
-      { to: '/payments', label: 'Payments', icon: 'agreement' },
-      { to: '/ledger', label: 'Money owed', icon: 'agreement' },
-      { to: '/reports', label: 'Reports', icon: 'agreement' },
-    ],
-  },
-  {
-    // Four screens answering neighbouring questions: what people complained about, what was
-    // done TO the platform, who changed what, and what the software itself did.
-    title: 'Safety',
-    items: [
-      { to: '/complaints', label: 'Complaints', icon: 'flag' },
-      { to: '/threats', label: 'Threat centre', icon: 'shield' },
-      // What the nightly sweep noticed in the marketplace itself: shared IDs, one phone on
-      // many accounts, clustered reviews, unlicensed medical claims, prices far from everyone's.
-      { to: '/signals', label: 'Signals', icon: 'eye' },
-      { to: '/audit', label: 'Audit trail', icon: 'audit' },
-      { to: '/logs', label: 'Logs', icon: 'logs' },
-    ],
-  },
-  {
-    title: 'Setup',
-    items: [
-      { to: '/team', label: 'Admin team', icon: 'shield' },
-      { to: '/languages', label: 'Languages', icon: 'speech' },
-      // Whether the WhatsApp number is still answering. Counts only — there is nothing else
-      // stored — and it is the only place a dead webhook shows up.
-      { to: '/channels', label: 'WhatsApp number', icon: 'speech' },
-      // Health and Emergency as whole things: on or off, in the bar or not, ready or not.
-      // Their switches also sit on the Settings screen; this is where they are decided.
-      { to: '/modules', label: 'Modules', icon: 'shield' },
-      { to: '/navigation', label: 'Bottom bar', icon: 'overview' },
-      { to: '/settings', label: 'Settings', icon: 'lock' },
-      // Also reachable by clicking your own name below — but passwords live here, and
-      // people look for them in the nav before they look in a footer.
-      { to: '/account', label: 'Account & passwords', icon: 'account' },
-    ],
-  },
-];
 
 export function Shell({ identity }: { identity: AdminIdentity }) {
   const { t, name, toggle } = useTheme();
@@ -206,45 +64,7 @@ export function Shell({ identity }: { identity: AdminIdentity }) {
           </div>
         </div>
 
-        {/* minHeight: 0 and overflowY are a pair, and neither works alone. A flex child
-            defaults to min-height: auto, so it refuses to shrink below its own content and
-            grows straight past the bottom of the rail — which is why the last few sections
-            and the Sign out button below them could not be reached at all. minHeight: 0 lets
-            it shrink to the space it has; overflowY gives it somewhere to put the rest. */}
-        <nav style={{
-          padding: '6px 12px', display: 'flex', flexDirection: 'column', gap: 3, flex: 1,
-          minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
-        }}>
-          {NAV_GROUPS.map((group, index) => (
-            <div key={group.title} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              {/* A heading, not a divider. A line between groups says "these are apart";
-                  a word says what they have in common, which is the thing being looked for. */}
-              <div style={{
-                fontSize: 10, letterSpacing: 1.3, fontWeight: 800, textTransform: 'uppercase',
-                color: t.railMuted, opacity: 0.72,
-                padding: index === 0 ? '2px 12px 4px' : '14px 12px 4px',
-              }}>
-                {group.title}
-              </div>
-              {group.items.map(item => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  style={({ isActive }) => ({
-                    display: 'flex', alignItems: 'center', gap: 11, padding: '10px 12px', borderRadius: 10,
-                    textDecoration: 'none', fontSize: 13.5, fontWeight: 700,
-                    color: isActive ? t.railText : t.railMuted,
-                    background: isActive ? t.railActive : 'transparent',
-                  })}
-                >
-                  <Icon name={item.icon} size={17} />
-                  {item.label}
-                </NavLink>
-              ))}
-            </div>
-          ))}
-        </nav>
+        <Rail />
 
         <div style={{ padding: 14, borderTop: '1px solid rgba(255,255,255,.10)' }}>
           {/* Your own name is the way into your own settings — where people look for it. */}
@@ -283,9 +103,10 @@ export function Shell({ identity }: { identity: AdminIdentity }) {
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <header style={{
           height: 58, borderBottom: `1px solid ${t.border}`, background: t.surface,
-          display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
           padding: '0 22px', position: 'sticky', top: 0, zIndex: 30,
         }}>
+          <Crumb />
           <Button
             size="sm"
             tone="subtle"
@@ -301,6 +122,220 @@ export function Shell({ identity }: { identity: AdminIdentity }) {
         </main>
       </div>
     </div>
+  );
+}
+
+
+const OPEN_KEY = 'vacancy.admin.rail.open';
+
+function readOpen(): string[] | null {
+  try {
+    const raw = window.localStorage.getItem(OPEN_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : null;
+  } catch { return null; }
+}
+function saveOpen(ids: string[]) {
+  try { window.localStorage.setItem(OPEN_KEY, JSON.stringify(ids)); } catch { /* the rail still works without a memory */ }
+}
+
+/**
+ * The rail: ten categories, each a heading that opens and closes, with a finder above them.
+ *
+ * Twenty-eight flat links hid the shape of the console; grouping showed the shape but left
+ * everything open, so the rail was still two screens tall. Now only what you are working in is
+ * open. The category holding the screen you are on opens by itself and stays marked when you
+ * close it, which is the answer to "where am I", and the finder is the answer to "where is it":
+ * type a word you remember (police, chiefdom, refund) and it lists every screen that mentions it.
+ */
+function Rail() {
+  const { t } = useTheme();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const here = useMemo(() => activeItem(location.pathname), [location.pathname]);
+  const [open, setOpen] = useState<string[]>(() => readOpen() ?? []);
+  const [query, setQuery] = useState('');
+  const box = useRef<HTMLInputElement>(null);
+  const hits = useMemo(() => find(query), [query]);
+  const searching = query.trim().length > 0;
+
+  // Opening a screen from anywhere (a link in a page, the finder, the address bar) opens its category.
+  useEffect(() => {
+    const id = here?.category.id;
+    if (id) setOpen(current => (current.includes(id) ? current : [...current, id]));
+  }, [here?.category.id]);
+
+  useEffect(() => { saveOpen(open); }, [open]);
+
+  // "/" goes to the finder from anywhere that is not a text field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+      if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        box.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const toggle = (id: string) => setOpen(current => (current.includes(id) ? current.filter(x => x !== id) : [...current, id]));
+  const allOpen = open.length >= NAV.length;
+  const go = (to: string) => { setQuery(''); navigate(to); };
+
+  const link = (item: NavItem, nested: boolean) => (
+    <NavLink
+      key={item.to}
+      to={item.to}
+      end={item.to === '/'}
+      title={item.hint}
+      onClick={() => setQuery('')}
+      aria-current={here?.item.to === item.to ? 'page' : undefined}
+      style={() => {
+        const on = here?.item.to === item.to;
+        return {
+          display: 'flex', alignItems: 'center', gap: 10, padding: nested ? '7px 10px' : '9px 10px', borderRadius: 8,
+          textDecoration: 'none', fontSize: 13, fontWeight: on ? 800 : 600,
+          color: on ? t.railText : t.railMuted, background: on ? t.railActive : 'transparent',
+        };
+      }}
+    >
+      <Icon name={item.icon} size={16} />
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
+    </NavLink>
+  );
+
+  const body = (category: NavCategory) => {
+    let last: string | undefined;
+    return category.items.map(item => {
+      const heading = item.section && item.section !== last ? item.section : null;
+      last = item.section;
+      return (
+        <div key={item.to}>
+          {heading ? (
+            <div style={{ fontSize: 10, letterSpacing: 1.1, fontWeight: 800, textTransform: 'uppercase', color: t.railMuted, opacity: 0.62, padding: '8px 10px 3px' }}>{heading}</div>
+          ) : null}
+          {link(item, true)}
+        </div>
+      );
+    });
+  };
+
+  return (
+    <>
+      <div style={{ padding: '2px 12px 8px' }}>
+        <label style={{ position: 'relative', display: 'block' }}>
+          <span style={{ position: 'absolute', left: 10, top: 9, color: t.railMuted, pointerEvents: 'none' }}><Icon name="search" size={15} /></span>
+          <input
+            ref={box}
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape') { setQuery(''); box.current?.blur(); }
+              if (event.key === 'Enter' && hits[0]) go(hits[0].item.to);
+            }}
+            placeholder="Find a screen"
+            aria-label="Find a screen"
+            style={{
+              width: '100%', boxSizing: 'border-box', padding: '8px 30px 8px 31px', borderRadius: 9, fontSize: 13, fontFamily: 'inherit',
+              background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.14)', color: t.railText, outline: 'none',
+            }}
+          />
+          {searching ? (
+            <button type="button" onClick={() => { setQuery(''); box.current?.focus(); }} aria-label="Clear" style={{ position: 'absolute', right: 6, top: 6, width: 24, height: 24, display: 'grid', placeItems: 'center', background: 'transparent', border: 'none', color: t.railMuted, cursor: 'pointer' }}>
+              <Icon name="close" size={13} />
+            </button>
+          ) : (
+            <span aria-hidden="true" style={{ position: 'absolute', right: 9, top: 8, fontSize: 11, fontWeight: 800, color: t.railMuted, border: '1px solid rgba(255,255,255,.2)', borderRadius: 5, padding: '0 6px', lineHeight: '17px' }}>/</span>
+          )}
+        </label>
+      </div>
+
+      {/* minHeight: 0 and overflowY are a pair, and neither works alone. A flex child defaults to
+          min-height: auto, so it refuses to shrink below its own content and grows straight past the
+          bottom of the rail; minHeight: 0 lets it shrink, overflowY gives the rest somewhere to go. */}
+      <nav aria-label="Console" style={{ padding: '2px 12px 10px', display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+        {searching ? (
+          hits.length === 0 ? (
+            <div style={{ padding: '14px 10px', fontSize: 12.5, lineHeight: 1.55, color: t.railMuted }}>
+              No screen matches &ldquo;{query.trim()}&rdquo;. Try a shorter word, such as police, refund or chiefdom.
+            </div>
+          ) : (
+            hits.map(({ category, item }) => (
+              <div key={item.to}>
+                {link(item, false)}
+                <div style={{ padding: '0 10px 6px 36px', fontSize: 11, color: t.railMuted, opacity: 0.7 }}>{category.title}{item.section ? ` · ${item.section}` : ''}</div>
+              </div>
+            ))
+          )
+        ) : (
+          <>
+            {NAV.map(category => {
+              const isOpen = open.includes(category.id);
+              const holds = here?.category.id === category.id;
+              const panel = `rail-${category.id}`;
+              return (
+                <div key={category.id} style={{ display: 'flex', flexDirection: 'column' }}>
+                  <button
+                    type="button"
+                    onClick={() => toggle(category.id)}
+                    aria-expanded={isOpen}
+                    aria-controls={panel}
+                    title={category.blurb}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '9px 10px', borderRadius: 8, cursor: 'pointer',
+                      background: 'transparent', border: 'none', fontFamily: 'inherit', textAlign: 'left',
+                      color: holds || isOpen ? t.railText : t.railMuted,
+                    }}
+                  >
+                    <Icon name={category.icon} size={17} />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'block', fontSize: 13.5, fontWeight: 800, letterSpacing: -0.1 }}>{category.title}</span>
+                      {isOpen ? <span style={{ display: 'block', fontSize: 11, fontWeight: 500, color: t.railMuted, opacity: 0.8 }}>{category.blurb}</span> : null}
+                    </span>
+                    {holds && !isOpen ? <span aria-label="You are in here" style={{ width: 7, height: 7, borderRadius: 7, background: '#FF6B2C', flexShrink: 0 }} /> : null}
+                    {!isOpen ? <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.55, fontVariantNumeric: 'tabular-nums' }}>{category.items.length}</span> : null}
+                    <span style={{ display: 'grid', transform: isOpen ? 'rotate(90deg)' : 'none', transition: 'transform .15s', opacity: 0.7 }}><Icon name="chevron" size={14} /></span>
+                  </button>
+                  {isOpen ? (
+                    <div id={panel} style={{ margin: '1px 0 6px 17px', paddingLeft: 8, borderLeft: '1px solid rgba(255,255,255,.14)', display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      {body(category)}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setOpen(allOpen ? (here ? [here.category.id] : []) : NAV.map(c => c.id))}
+              style={{ margin: '8px 10px 0', padding: '6px 0', background: 'transparent', border: 'none', color: t.railMuted, fontSize: 11.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left', opacity: 0.8 }}
+            >
+              {allOpen ? 'Close all categories' : 'Open all categories'}
+            </button>
+          </>
+        )}
+      </nav>
+    </>
+  );
+}
+
+/** Where you are, in the header: category, then screen. Both are links, so one click goes back up. */
+function Crumb() {
+  const { t } = useTheme();
+  const location = useLocation();
+  const here = useMemo(() => activeItem(location.pathname), [location.pathname]);
+  if (!here) return <span />;
+  const first = here.category.items[0];
+  const deeper = location.pathname.replace(/\/+$/, '') !== here.item.to;
+  return (
+    <nav aria-label="You are here" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+      <Link to={first.to} style={{ color: t.textMuted, textDecoration: 'none', fontWeight: 600 }}>{here.category.title}</Link>
+      <span style={{ color: t.textSubtle }} aria-hidden="true">/</span>
+      {deeper ? <Link to={here.item.to} style={{ color: t.textMuted, textDecoration: 'none', fontWeight: 600 }}>{here.item.label}</Link> : <strong style={{ color: t.text, fontWeight: 800 }}>{here.item.label}</strong>}
+      {deeper ? <><span style={{ color: t.textSubtle }} aria-hidden="true">/</span><strong style={{ color: t.text, fontWeight: 800 }}>Detail</strong></> : null}
+    </nav>
   );
 }
 

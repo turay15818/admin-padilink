@@ -263,10 +263,47 @@ export function Cell({ children, mono: isMono, style }: { children: ReactNode; m
 
 /* ---------- modal ---------- */
 
+/**
+ * What the person can actually see: the visual viewport. On a phone or tablet the on-screen keyboard is drawn over the page without
+ * resizing it, so a dialog sized to the page has its lower fields behind the keyboard. Following the visual viewport keeps the
+ * whole dialog, and the field being typed in, in the part of the screen that is not covered.
+ */
+export function useVisibleArea(): { top: number; height: number } | null {
+  const [area, setArea] = useState<{ top: number; height: number } | null>(() => {
+    const vv = typeof window === 'undefined' ? null : window.visualViewport;
+    return vv ? { top: vv.offsetTop, height: vv.height } : null;
+  });
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return undefined;
+    const on = () => setArea({ top: vv.offsetTop, height: vv.height });
+    vv.addEventListener('resize', on);
+    vv.addEventListener('scroll', on);
+    return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on); };
+  }, []);
+  return area;
+}
+
 export function Modal({ title, children, onClose, width = 460 }: {
   title: string; children: ReactNode; onClose: () => void; width?: number;
 }) {
   const { t } = useTheme();
+  const area = useVisibleArea();
+  const dialog = useRef<HTMLDivElement>(null);
+  // A field that takes focus is brought into the middle of what can be seen, once the keyboard has settled.
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return undefined;
+    let timer = 0;
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target || !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 280);
+    };
+    el.addEventListener('focusin', onFocus);
+    return () => { window.clearTimeout(timer); el.removeEventListener('focusin', onFocus); };
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -277,7 +314,8 @@ export function Modal({ title, children, onClose, width = 460 }: {
     <div
       onClick={onClose}
       style={{
-        position: 'fixed', inset: 0, background: 'rgba(2,6,23,.55)', backdropFilter: 'blur(2px)',
+        position: 'fixed', left: 0, right: 0, top: area ? area.top : 0, ...(area ? { height: area.height } : { bottom: 0 }),
+        background: 'rgba(2,6,23,.55)', backdropFilter: 'blur(2px)',
         display: 'grid', placeItems: 'center', padding: 20, zIndex: 60,
       }}
     >
@@ -285,13 +323,14 @@ export function Modal({ title, children, onClose, width = 460 }: {
           input on the page" is the screen's own search box sitting behind the overlay, which
           is exactly the mistake a test makes once and then reports as a passing check. */}
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={event => event.stopPropagation()}
         style={{
           background: t.surface, border: `1px solid ${t.border}`, borderRadius: 16,
-          width: '100%', maxWidth: width, boxShadow: t.shadow, maxHeight: '86vh', overflowY: 'auto',
+          width: '100%', maxWidth: width, boxShadow: t.shadow, maxHeight: area ? Math.max(220, area.height - 40) : '86vh', overflowY: 'auto',
         }}
       >
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${t.border}`, display: 'flex', alignItems: 'center', gap: 12 }}>

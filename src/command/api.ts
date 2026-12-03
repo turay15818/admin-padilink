@@ -12,6 +12,7 @@
 import type { FeatureCollection } from 'geojson';
 import { ApiError, config, loadSession, setSession, type Session } from '../api/client';
 import { securePost, type AdminDevice } from '../api/secure';
+import type { GeoPicker } from '../geo/area';
 import type {
   AdminChallenge,
 } from '../api/admin';
@@ -21,6 +22,13 @@ import type {
   ResponderRow, RosterResponse, SaveResponder, SaveShift, SaveVehicle, VehicleRow,
 } from '../api/emergency';
 
+import type {
+  LedgerRequest, LedgerView, LedgerChain, IncidentAccessView, AccessReview, RevokeSessionsResult, GuardPolicyView, GuardPolicyData, ApprovalsView, RequestApprovalRequest, ApprovalRow, DuressResult,
+  CommandsRequest, CommandsOverview, CommandBoard, SaveBoardRequest, SaveTaskRequest, AfterActionView, SaveAfterActionRequest, AfterActionListRequest, AfterActionList, Playback, ResilienceView,
+  IntelSearchRequest, IntelList, IntelEntityView, SaveIntelEntityRequest, SaveIntelLinkRequest, IntelGraphRequest, IntelGraph, IntelPatternsRequest, IntelPatterns, IncidentIntel,
+} from './packs';
+
+export type { ApprovalRow } from './packs';
 export type {
   AnalyticsExport, AnalyticsReport, AnalyticsRequest, CategoryAnalytics, DispatcherAnalytics, DistrictAnalytics, Finding, HeatCell, Headline, Hotspot, InstitutionAnalytics, MatrixRow, Recommendation, RegionAnalytics, ResponderAnalytics, SituationCount, SourceCount, StationAnalytics, TrendPoint,
   AssignmentRow, CountAndTiming, CoveragePoint, DayPoint, DeskIncident, DeskResources, DispatchQueue, DistrictPoint, DistrictShape, DistrictShapes,
@@ -51,14 +59,15 @@ export type Access = {
   isDispatcher: boolean; national: boolean; institutionName: string | null; institutionId: string | null;
   /** 1 dispatcher · 2 supervisor · 3 view only. */
   role: number; name: string; email: string | null; title: string | null; facilityName: string | null; sectorName: string | null; sectorCode: string | null;
-  /** 1 station · 2 district command · 3 headquarters · 4 national desk. 0 for no desk. */
+  /** 1 station · 2 district command · 3 headquarters · 4 national desk · 5 chiefdom command · 6 regional command. 0 for no desk. */
   level: number; districtSlug: string | null; districtName: string | null;
-  /** Where this person's hand reaches, in words: "Sierra Leone Police · Kenema district". */
+  /** Where this person's hand reaches, in words: "Sierra Leone Police · Nongowa chiefdom, Kenema district". */
   scopeLabel: string | null;
+  regionSlug?: string | null; regionName?: string | null; chiefdomId?: string | null; chiefdomName?: string | null;
 };
 
 /** The ladder, one word per rung. */
-export const LEVEL_WORDS: Record<number, string> = { 1: 'Station', 2: 'District command', 3: 'Headquarters', 4: 'National desk' };
+export const LEVEL_WORDS: Record<number, string> = { 1: 'Station', 2: 'District command', 3: 'Headquarters', 4: 'National desk', 5: 'Chiefdom command', 6: 'Regional command' };
 
 export const ROLE_WORDS: Record<number, string> = { 1: 'Dispatcher', 2: 'Supervisor', 3: 'View only' };
 
@@ -144,7 +153,7 @@ export const commandApi = {
 
   /* the report */
   analytics: (body: AnalyticsRequest) => post<AnalyticsReport>(`${DESK}/desk/analytics`, body),
-  analyticsExport: (body: AnalyticsRequest) => post<AnalyticsExport>(`${DESK}/desk/analytics/export`, body),
+  analyticsExport: (body: AnalyticsRequest & { approvalId?: string | null }) => post<AnalyticsExport>(`${DESK}/desk/analytics/export`, body),
 
   /* the picture */
   insights: (days: number, institutionId?: string | null) => post<InsightsOverview>(`${DESK}/desk/insights`, { days, institutionId: institutionId ?? null }),
@@ -188,8 +197,46 @@ export const commandApi = {
   people: (institutionId?: string | null) => post<CommandPeople>(`${DESK}/desk/people`, { institutionId: institutionId ?? null }),
   lookup: (query: string, institutionId?: string | null) => post<CommandLookupResult>(`${DESK}/desk/people/lookup`, { query, institutionId: institutionId ?? null }),
   savePerson: (body: SaveCommandPerson) => post<CommandPersonSaved>(`${DESK}/desk/people/save`, body),
-  removePerson: (id: string, reason?: string) => post<boolean>(`${DESK}/desk/people/remove`, { id, reason: reason ?? null }),
+  removePerson: (id: string, reason?: string, approvalId?: string | null) => post<boolean>(`${DESK}/desk/people/remove`, { id, reason: reason ?? null, approvalId: approvalId ?? null }),
   resendSetup: (id: string) => post<CommandPersonSaved>(`${DESK}/desk/people/resend`, { id }),
+
+  /* ---- guard: the ledger, who has access, the policy, the second key, the panic button ---- */
+  guardLedger: (body: LedgerRequest) => post<LedgerView>(`${DESK}/desk/guard/ledger`, body),
+  guardVerify: (institutionId?: string | null) => post<LedgerChain>(`${DESK}/desk/guard/ledger/verify`, { institutionId: institutionId ?? null }),
+  guardIncident: (incidentId: string) => post<IncidentAccessView>(`${DESK}/desk/guard/incident`, { incidentId }),
+  guardAccess: (institutionId?: string | null) => post<AccessReview>(`${DESK}/desk/guard/access`, { institutionId: institutionId ?? null }),
+  guardRevoke: (userId: string, reason: string) => post<RevokeSessionsResult>(`${DESK}/desk/guard/sessions/revoke`, { userId, reason }),
+  guardPolicy: (institutionId?: string | null) => post<GuardPolicyView>(`${DESK}/desk/guard/policy`, { institutionId: institutionId ?? null }),
+  guardSavePolicy: (policy: GuardPolicyData, institutionId?: string | null) => post<GuardPolicyView>(`${DESK}/desk/guard/policy/save`, { institutionId: institutionId ?? null, policy }),
+  guardApprovals: (institutionId?: string | null) => post<ApprovalsView>(`${DESK}/desk/guard/approvals`, { institutionId: institutionId ?? null }),
+  guardAsk: (body: RequestApprovalRequest) => post<ApprovalRow>(`${DESK}/desk/guard/approval/request`, body),
+  guardDecide: (id: string, approve: boolean, note?: string) => post<ApprovalRow>(`${DESK}/desk/guard/approval/decide`, { id, approve, note: note ?? null }),
+  guardDuress: (note?: string, latitude?: number | null, longitude?: number | null) => post<DuressResult>(`${DESK}/desk/guard/duress`, { note: note ?? null, latitude: latitude ?? null, longitude: longitude ?? null }),
+
+  /* ---- the command board, tasks and the after-action report ---- */
+  commands: (body: CommandsRequest) => post<CommandsOverview>(`${DESK}/desk/command/all`, body),
+  board: (incidentId: string) => post<CommandBoard>(`${DESK}/desk/command/board`, { incidentId }),
+  assumeCommand: (incidentId: string, post_?: string | null, note?: string | null) => post<CommandBoard>(`${DESK}/desk/command/assume`, { incidentId, post: post_ ?? null, note: note ?? null }),
+  saveBoard: (body: SaveBoardRequest) => post<CommandBoard>(`${DESK}/desk/command/save`, body),
+  saveTask: (body: SaveTaskRequest) => post<CommandBoard>(`${DESK}/desk/command/task/save`, body),
+  taskStatus: (incidentId: string, taskId: string, status: number, note?: string | null) => post<CommandBoard>(`${DESK}/desk/command/task/status`, { incidentId, taskId, status, note: note ?? null }),
+  afterAction: (incidentId: string) => post<AfterActionView>(`${DESK}/desk/afteraction`, { incidentId }),
+  saveAfterAction: (body: SaveAfterActionRequest) => post<AfterActionView>(`${DESK}/desk/afteraction/save`, body),
+  signAfterAction: (incidentId: string) => post<AfterActionView>(`${DESK}/desk/afteraction/sign`, { incidentId }),
+  afterActions: (body: AfterActionListRequest) => post<AfterActionList>(`${DESK}/desk/afteraction/list`, body),
+  playback: (incidentId: string) => post<Playback>(`${DESK}/desk/playback`, { incidentId }),
+  resilience: (institutionId?: string | null) => post<ResilienceView>(`${DESK}/desk/resilience`, { institutionId: institutionId ?? null }),
+
+  /* ---- intelligence: records, links, graph, patterns ---- */
+  intelList: (body: IntelSearchRequest) => post<IntelList>(`${DESK}/desk/intel/entities`, body),
+  intelEntity: (id: string) => post<IntelEntityView>(`${DESK}/desk/intel/entity`, { id }),
+  intelSave: (body: SaveIntelEntityRequest) => post<IntelEntityView>(`${DESK}/desk/intel/entity/save`, body),
+  intelRemove: (id: string) => post<boolean>(`${DESK}/desk/intel/entity/remove`, { id }),
+  intelLink: (body: SaveIntelLinkRequest) => post<IntelEntityView>(`${DESK}/desk/intel/link/save`, body),
+  intelUnlink: (id: string) => post<IntelEntityView | null>(`${DESK}/desk/intel/link/remove`, { id }),
+  intelGraph: (body: IntelGraphRequest) => post<IntelGraph>(`${DESK}/desk/intel/graph`, body),
+  intelPatterns: (body: IntelPatternsRequest) => post<IntelPatterns>(`${DESK}/desk/intel/patterns`, body),
+  intelForIncident: (incidentId: string) => post<IncidentIntel>(`${DESK}/desk/intel/incident`, { incidentId }),
 
   /* the ladder: country, district, station */
   hierarchy: (days = 30, institutionId?: string | null) => post<HierarchyOverview>(`${DESK}/desk/hierarchy`, { days, institutionId: institutionId ?? null }),
@@ -286,6 +333,7 @@ export type DeskInstitution = {
 export type DeskOffice = {
   id: string; name: string; kind: number; status: number; parentId: string | null; parentName: string | null; depth: number;
   districtSlug: string | null; districtName: string | null; community: string | null; address: string | null; landmark: string | null;
+  chiefdomId: string | null; chiefdomName: string | null; regionSlug: string | null; regionName: string | null;
   latitude: number | null; longitude: number | null; gpsMethod: number; gpsVerified: boolean; gpsCapturedAt: string | null; accuracyMetres: number | null;
   coverage: number; coverageRadiusKm: number | null; coverageDistrictSlug: string | null; coverageNote: string | null;
   hours: number; hoursText: string | null; holidayNote: string | null; alwaysOnEmergencyUnit: boolean; verified: boolean; verifiedAt: string | null;
@@ -303,17 +351,18 @@ export type DeskCapability = { id: string; officeId: string; unitId: string | nu
 export type DeskAttention = { kind: string; severity: number; title: string; detail: string; officeId: string | null; contactId: string | null };
 export type DeskReadinessItem = { label: string; done: boolean; weight: number; hint: string | null };
 export type DeskReadiness = { score: number; items: DeskReadinessItem[] };
-export type DeskDirectoryOptions = { districts: DistrictChoice[]; kinds: { kind: number; label: string }[]; capabilities: CapabilityOption[]; contactClasses: { class: number; label: string; hint: string }[] };
+export type DeskDirectoryOptions = { districts: DistrictChoice[]; geography: GeoPicker | null; kinds: { kind: number; label: string }[]; capabilities: CapabilityOption[]; contactClasses: { class: number; label: string; hint: string }[] };
 export type DeskDirectory = {
   institution: DeskInstitution; offices: DeskOffice[]; units: DeskUnit[]; contacts: DeskContact[]; capabilities: DeskCapability[];
   attention: DeskAttention[]; readiness: DeskReadiness; canEdit: boolean; canEditProfile: boolean; managesOfficeId: string | null; managesOfficeName: string | null;
   level: number; managesDistrictSlug: string | null; managesDistrictName: string | null;
+  managesRegionSlug: string | null; managesRegionName: string | null; managesChiefdomId: string | null; managesChiefdomName: string | null;
   options: DeskDirectoryOptions; asOf: string;
 };
 export type SaveDeskProfile = { institutionId?: string | null; shortName?: string | null; headOfficeText?: string | null; publicPhone?: string | null; alternativePhone?: string | null; email?: string | null; website?: string | null; description?: string | null; logoUrl?: string | null };
 export type SaveDeskOffice = {
   institutionId?: string | null; id?: string | null; parentId?: string | null; name: string; kind: number; status: number;
-  districtSlug: string; community?: string | null; address?: string | null; landmark?: string | null;
+  districtSlug: string; chiefdomId?: string | null; clearChiefdom?: boolean; community?: string | null; address?: string | null; landmark?: string | null;
   latitude?: number | null; longitude?: number | null; accuracyMetres?: number | null; pinSource?: number | null; clearPin?: boolean;
   coverage: number; coverageRadiusKm?: number | null; coverageDistrictSlug?: string | null; coverageNote?: string | null;
   hours: number; hoursText?: string | null; holidayNote?: string | null; alwaysOnEmergencyUnit: boolean;
@@ -336,13 +385,17 @@ export type CommandPerson = {
   id: string; userId: string; name: string; email: string | null; phone: string | null; facilityId: string | null; facilityName: string | null;
   role: number; title: string | null; active: boolean; awaitingSetup: boolean; lastSeenAt: string | null; addedAt: string; isMe: boolean;
   manageable: boolean; canSignIn: boolean;
-  /** 1 station · 2 district command · 3 headquarters. */
+  /** 1 station · 2 district command · 3 headquarters · 5 chiefdom command · 6 regional command. The deepest place the binding carries. */
   level: number; districtSlug: string | null; districtName: string | null;
+  regionSlug: string | null; regionName: string | null; chiefdomId: string | null; chiefdomName: string | null;
+  /** Where they stand, in words: "Kenema Police Station, Nongowa chiefdom, Kenema district". */
+  placeWords: string | null;
 };
 /** A supervisor is an administrator of whatever rung they are bound to; the others keep their duty. */
 export const deskRoleWords = (role: number, facilityId: string | null | undefined, level?: number | null) => {
   const rung = level ?? (facilityId ? 1 : 3);
-  return role === 2 ? (rung === 1 ? 'Station administrator' : rung === 2 ? 'District administrator' : 'Head of police administration') : role === 3 ? 'View only' : 'Dispatcher';
+  const admin = rung === 1 ? 'Station administrator' : rung === 2 ? 'District administrator' : rung === 5 ? 'Chiefdom administrator' : rung === 6 ? 'Regional administrator' : 'Head of police administration';
+  return role === 2 ? admin : role === 3 ? 'View only' : 'Dispatcher';
 };
 export type CommandFacilityOption = { id: string; name: string; districtSlug: string | null };
 export type CommandInstitutionOption = { id: string; name: string; shortName: string | null; sectorCode: string; sectorName: string; bound: boolean; role: number; oversight?: boolean };
@@ -356,12 +409,17 @@ export type CommandPeople = {
   levels: CommandLevelOption[] | null; districts: CommandDistrictOption[] | null;
   /** Who this person answers to — names and titles only. */
   above: CommandSuperior[] | null;
+  /** The cascading picker, limited to the person's own area. */
+  geography: GeoPicker | null;
+  managesRegionSlug: string | null; managesRegionName: string | null; managesChiefdomId: string | null; managesChiefdomName: string | null;
+  /** "Sierra Leone Police · Nongowa chiefdom, Kenema district". */
+  scopeWords: string | null;
 };
 export type CommandLookupResult = { found: boolean; userId: string | null; name: string | null; maskedEmail: string | null; maskedPhone: string | null; alreadyOnDesk: boolean; message: string };
 export type SaveCommandPerson = {
   id?: string | null; institutionId?: string | null; userId?: string | null;
   newAccount?: { firstName: string; lastName: string; email: string; phone?: string | null } | null;
-  facilityId?: string | null; districtSlug?: string | null; role: number; title?: string | null; active: boolean;
+  facilityId?: string | null; districtSlug?: string | null; chiefdomId?: string | null; regionSlug?: string | null; role: number; title?: string | null; active: boolean;
 };
 export type CommandPersonSaved = { person: CommandPerson; accountCreated: boolean; emailSent: boolean; message: string };
 

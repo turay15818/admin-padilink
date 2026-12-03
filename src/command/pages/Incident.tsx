@@ -45,6 +45,8 @@ export function IncidentPage() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
         <Btn size="sm" tone="ghost" onClick={() => navigate(-1)}>‹ Back</Btn>
         <Link to="/queue" style={{ fontSize: 12, color: T.muted, textDecoration: 'none' }}>Queue</Link>
+        <span style={{ flex: 1 }} />
+        {inc ? <Link to={`/command/${inc.card.id}`} style={{ fontSize: 12, color: T.accent, textDecoration: 'none' }}>Command board, playback and records ›</Link> : null}
       </div>
       {error ? <div style={{ color: T.bad }}>{error}</div> : !inc ? <div style={{ color: T.subtle }}>Opening…</div> : <IncidentPanel inc={inc} onChanged={setInc} push={push} wide />}
       <Toasts toasts={toasts} />

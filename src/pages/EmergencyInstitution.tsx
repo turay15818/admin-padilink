@@ -15,6 +15,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../theme/ThemeProvider';
+import { AreaFields } from '../geo/AreaFields';
+import { consoleKit } from '../geo/consoleKit';
+import { EMPTY_GEO, NO_CHOICE, bodyFor, choiceOf, complete, type AreaChoice } from '../geo/area';
 import { Actions, Button, Card, Cell, ErrorNote, Field, Input, Loading, Modal, Pill, Row, Table, Toasts, fmtDate, fmtDateTime, useToasts } from '../components/ui';
 import { adminApi, type AdminIdentity, type AuditEntry } from '../api/admin';
 import {
@@ -297,12 +300,12 @@ function PeopleTab({ institutionId, people, canEdit, push, refresh }: { institut
         {canEdit ? <div style={{ display: 'flex', gap: 6 }}>{supervisors === 0 ? <Button size="sm" tone="primary" onClick={() => setAdding('admin')}>Profile an institution administrator</Button> : null}<Button size="sm" tone={supervisors === 0 ? 'subtle' : 'primary'} onClick={() => setAdding('person')}>Add a person</Button></div> : null}
       </div>
       {people.people.length === 0 ? <div style={{ padding: 18, fontSize: 12.5, color: t.textMuted, lineHeight: 1.6 }}>Nobody on the desk yet. Its incidents are seen only by Vacancy's own emergency administrators, and the timeline says so. Start with the institution's administrator: they then profile their own people — dispatchers at each station, station supervisors — from the command centre, and those people sign in with the password they choose through the link.</div> : (
-        <Table head={['Who', 'Role', 'Station', 'Reaches them', 'Account', 'Last on the desk', 'Since', '']}>
+        <Table head={['Who', 'Role', 'Stands at', 'Reaches them', 'Account', 'Last on the desk', 'Since', '']}>
           {people.people.map(p => (
             <Row key={p.id}>
               <Cell><strong style={{ opacity: p.active ? 1 : 0.6 }}>{p.name}</strong>{p.title ? <div style={{ fontSize: 11.5, color: t.textSubtle }}>{p.title}</div> : null}</Cell>
-              <Cell><Pill tone={p.role === 2 ? 'info' : p.role === 3 ? 'neutral' : 'success'}>{deskRoleWords(p.role, p.facilityId)}</Pill>{!p.active ? <> <Pill tone="neutral">Inactive</Pill></> : null}</Cell>
-              <Cell>{p.facilityName ?? 'Whole institution'}</Cell>
+              <Cell><Pill tone={p.role === 2 ? 'info' : p.role === 3 ? 'neutral' : 'success'}>{deskRoleWords(p.role, p.facilityId, p.level)}</Pill>{!p.active ? <> <Pill tone="neutral">Inactive</Pill></> : null}</Cell>
+              <Cell>{p.placeWords ?? p.facilityName ?? 'Whole institution'}</Cell>
               <Cell mono><div>{p.email ?? '—'}</div><div style={{ fontSize: 11.5, color: t.textSubtle }}>{p.phone ?? ''}</div></Cell>
               <Cell>{!p.canSignIn ? <Pill tone="danger">No e-mail — no sign-in code</Pill> : p.awaitingSetup ? <Pill tone="warning">Awaiting setup</Pill> : <Pill tone="success">Ready</Pill>}</Cell>
               <Cell>{p.lastSeenAt ? fmtDateTime(p.lastSeenAt) : <span style={{ color: t.textSubtle }}>never</span>}</Cell>
@@ -336,6 +339,8 @@ export function PersonDialog({ institutionId: fixedInstitutionId, institutions =
     emergencyApi.people(institutionId).then(setFetched).catch(() => setFetched(null));
   }, [given, institutionId]);
   const people: InstitutionPeople = given ?? fetched ?? { institutionId, institutionName: '', canManage: true, facilities: [], people: [], managesFacilityId: null, managesFacilityName: null, commandUrl: null };
+  const picker = people.geography ?? EMPTY_GEO;
+  const levels = people.levels && people.levels.length > 0 ? people.levels : [{ level: 3, label: 'Whole institution', hint: '' }, { level: 1, label: 'Station', hint: '' }];
   const [mode, setMode] = useState<'find' | 'new'>('find');
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<PersonLookup | null>(null);
@@ -346,7 +351,8 @@ export function PersonDialog({ institutionId: fixedInstitutionId, institutions =
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState(existing?.role ?? presetRole ?? 1);
   const [title, setTitle] = useState(existing?.title ?? (presetRole === 2 ? 'Institution administrator' : ''));
-  const [facilityId, setFacilityId] = useState(existing?.facilityId ?? '');
+  const [level, setLevel] = useState<number>(existing?.level ?? 3);
+  const [area, setArea] = useState<AreaChoice>(() => (existing && given?.geography ? choiceOf(given.geography, existing) : NO_CHOICE));
   const [active, setActive] = useState(existing?.active ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -355,16 +361,16 @@ export function PersonDialog({ institutionId: fixedInstitutionId, institutions =
   const look = () => { setLooking(true); setError(null); setFound(null); emergencyApi.peopleLookup(institutionId, query.trim()).then(setFound).catch(caught => setError(err(caught, 'Could not look that up.'))).finally(() => setLooking(false)); };
   const save = () => {
     setBusy(true); setError(null);
-    const base = { institutionId, facilityId: facilityId || null, role, title: title || null, active };
+    const base = { institutionId, ...bodyFor(level, area), role, title: title || null, active };
     const body = existing ? { id: existing.id, ...base } : mode === 'find' ? { userId: found?.userId ?? null, ...base } : { newAccount: { firstName: first.trim(), lastName: last.trim(), email: email.trim(), phone: phone.trim() || null }, ...base };
     emergencyApi.savePerson(body).then(r => onDone(r.message)).catch(caught => setError(err(caught, 'That did not save.'))).finally(() => setBusy(false));
   };
-  const ready = Boolean(institutionId) && (existing ? true : mode === 'find' ? Boolean(found?.found && !found.alreadyOnDesk) : Boolean(first.trim() && email.includes('@')));
+  const ready = Boolean(institutionId) && complete(level, area) && (existing ? true : mode === 'find' ? Boolean(found?.found && !found.alreadyOnDesk) : Boolean(first.trim() && email.includes('@')));
 
   return (
     <Modal title={existing ? existing.name : presetRole === 2 ? 'Profile the institution\'s administrator' : 'Add a person to the desk'} onClose={onClose} width={560}>
       {!existing && !fixedInstitutionId ? (
-        <Field label="Institution"><select value={institutionId} onChange={e => { setInstitutionId(e.target.value); setFacilityId(''); setFound(null); }} style={selectStyle}>{institutions.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></Field>
+        <Field label="Institution"><select value={institutionId} onChange={e => { setInstitutionId(e.target.value); setArea(NO_CHOICE); setLevel(3); setFound(null); }} style={selectStyle}>{institutions.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></Field>
       ) : null}
       {presetRole === 2 && !existing ? <div style={{ fontSize: 12.5, color: t.textMuted, lineHeight: 1.6, marginBottom: 12, padding: '8px 10px', borderRadius: 10, background: t.brandSoft }}>The administrator is a supervisor bound to the whole institution. Once their account is ready they sign in to the command centre and profile everybody else themselves — dispatchers and supervisors at each station — so Vacancy never has to.</div> : null}
       {!existing ? (<>
@@ -386,13 +392,18 @@ export function PersonDialog({ institutionId: fixedInstitutionId, institutions =
           <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.5, marginBottom: 12, padding: '8px 10px', borderRadius: 10, background: t.surfaceMuted }}>Created without a usable password. They choose their own through the link, which works for fourteen days; nobody can set it for them. Until then their row says <em>awaiting setup</em>.</div>
         </>)}
       </>) : <div style={{ fontSize: 12.5, color: t.textMuted, marginBottom: 10 }}>{existing.email ?? ''} {existing.phone ?? ''}{existing.awaitingSetup ? <span style={{ color: t.warning }}> · awaiting setup</span> : null}</div>}
-      <Field label="Role" hint={role === 2 ? (facilityId ? 'A station supervisor: runs that station\'s desk and the offices under it, and profiles the people there.' : 'The institution\'s administrator: runs the whole desk — the roll, the roster, the stations, and everybody on it.') : role === 3 ? 'Reads everything, changes nothing, never sees where a private incident is.' : 'Works incidents: acknowledges, sends people, closes.'}>
+      {levels.length > 1 ? (
+        <Field label="Stands at" hint={levels.find(l => l.level === level)?.hint || undefined}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {levels.map(l => <button key={l.level} type="button" onClick={() => setLevel(l.level)} style={{ padding: '6px 12px', borderRadius: 9, border: `1px solid ${level === l.level ? t.brand : t.border}`, background: level === l.level ? t.brandSoft : 'transparent', color: level === l.level ? t.brand : t.textMuted, fontWeight: 700, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' }}>{l.label}</button>)}
+          </div>
+        </Field>
+      ) : null}
+      <Field label="Role" hint={role === 2 ? (level === 1 ? 'A station supervisor: runs that station\'s desk and the offices under it, and profiles the people there.' : level === 5 ? 'The chiefdom\'s administrator: runs every station in the chiefdom and profiles their people.' : level === 2 ? 'The district\'s administrator: runs every chiefdom and station in the district and profiles their administrators.' : level === 6 ? 'The region\'s administrator: runs every district command in the region.' : 'The institution\'s administrator: runs the whole desk — the roll, the roster, the stations, and everybody on it.') : role === 3 ? 'Reads everything in reach, changes nothing, never sees where a private incident is.' : 'Works incidents: acknowledges, sends people, closes.'}>
         <select value={role} onChange={e => setRole(Number(e.target.value))} style={selectStyle}>{Object.entries(DISPATCHER_ROLE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       </Field>
-      <div style={{ display: 'grid', gap: '0 12px', gridTemplateColumns: '1fr 1fr' }}>
-        <Field label="Title" hint="As the desk knows them."><Input value={title} onChange={setTitle} placeholder="Duty officer" /></Field>
-        <Field label="Station" hint={role === 2 ? 'Whole institution makes them its administrator; one station makes them that station\'s supervisor.' : 'Empty means the whole institution.'}><select value={facilityId} onChange={e => setFacilityId(e.target.value)} style={selectStyle}><option value="">Whole institution</option>{people.facilities.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
-      </div>
+      <Field label="Title" hint="As the desk knows them."><Input value={title} onChange={setTitle} placeholder="Duty officer" /></Field>
+      <AreaFields kit={consoleKit} picker={picker} level={level} choice={area} onChange={setArea} />
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginBottom: 12, cursor: 'pointer' }}><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} /> Active — can sign in</label>
       {error ? <ErrorNote message={error} /> : null}
       <Actions><Button tone="subtle" onClick={onClose}>Cancel</Button><Button tone="primary" disabled={busy || !ready} onClick={save}>{busy ? 'Saving…' : existing ? 'Save' : mode === 'new' ? 'Create and send the link' : 'Add to the desk'}</Button></Actions>

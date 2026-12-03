@@ -13,6 +13,7 @@ import { authApi, errorWords, type Access } from './api';
 import { googleIdToken, GoogleCancelled } from './google';
 import { T } from './theme';
 import { Btn, ErrorLine, Field, Input, LiveDot } from './ui';
+import { Aurora, SignInStage } from './SignInStage';
 
 function CodeBoxes({ value, onChange, onComplete, disabled, length = 6 }: { value: string; onChange: (v: string) => void; onComplete: (code: string) => void; disabled?: boolean; length?: number }) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
@@ -96,10 +97,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (access: Access) => void })
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(360px, 460px)', background: T.bg }}>
+    <div style={{ minHeight: '100vh', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(480px, 600px)', background: T.bg }}>
       <style>{`@media (max-width: 860px) { .cc-stage { display: none !important; } .cc-signin { grid-template-columns: 1fr !important; } }`}</style>
-      <div className="cc-stage" style={{ position: 'relative', overflow: 'hidden', padding: 44, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', borderRight: `1px solid ${T.line}` }}>
+      <div className="cc-stage" style={{ position: 'relative', overflow: 'hidden', padding: '28px 40px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 16, borderRight: `1px solid ${T.line}` }}>
         <Grid />
+        <Aurora />
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12 }}>
           <Mark />
           <div>
@@ -107,29 +109,47 @@ export function SignIn({ onSignedIn }: { onSignedIn: (access: Access) => void })
             <div style={{ fontSize: 11, color: T.muted, letterSpacing: 1, textTransform: 'uppercase' }}>Institution command centre</div>
           </div>
         </div>
-        <div style={{ position: 'relative', maxWidth: 520 }}>
-          <div style={{ fontSize: 34, fontWeight: 600, letterSpacing: '-.02em', lineHeight: 1.15, textWrap: 'balance' }}>Every report, every responder, every minute — on one wall.</div>
-          <div style={{ marginTop: 14, color: T.muted, fontSize: 14, lineHeight: 1.6 }}>The live queue, the map, the fleet and the roster of your institution, scoped to your desk and nobody else's. Sealed end to end; every action on the record with a name.</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)', gap: 24, marginTop: 28 }}>
+        <div style={{ position: 'relative', display: 'grid', gap: 16 }}>
+          <div style={{ maxWidth: 700 }}>
+            <div style={{ fontSize: 'clamp(26px, 2.7vw, 38px)', fontWeight: 600, letterSpacing: '-.025em', lineHeight: 1.1, textWrap: 'balance' }}>
+              Every institution. Every emergency. <span style={{ background: `linear-gradient(90deg, ${T.accent}, ${T.brand})`, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>One wall.</span>
+            </div>
+            <div style={{ marginTop: 10, color: T.muted, fontSize: 13.5, lineHeight: 1.55, maxWidth: 600 }}>
+              A report lands, the right desks are found and their responders are sent. Each desk sees its own institution and its own area, and nobody else's.
+            </div>
+          </div>
+          <SignInStage />
+        </div>
+        <div style={{ position: 'relative', display: 'grid', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 20, maxWidth: 760 }}>
             {[['Sealed', 'Credentials never leave your browser in clear'], ['Second factor', 'A code to your inbox, every sign-in'], ['Audited', 'Every action carries a name and a reason']].map(([h, d]) => (
-              <div key={h}><div style={{ fontSize: 12, fontWeight: 600, color: T.accent, letterSpacing: 0.6, textTransform: 'uppercase' }}>{h}</div><div style={{ fontSize: 12, color: T.muted, marginTop: 3, lineHeight: 1.45 }}>{d}</div></div>
+              <div key={h}><div style={{ fontSize: 11.5, fontWeight: 600, color: T.accent, letterSpacing: 0.6, textTransform: 'uppercase' }}>{h}</div><div style={{ fontSize: 12, color: T.muted, marginTop: 3, lineHeight: 1.45 }}>{d}</div></div>
             ))}
           </div>
-        </div>
-        <div style={{ position: 'relative', display: 'flex', gap: 16, alignItems: 'center', fontSize: 11.5, color: T.subtle }}>
-          <span className="cc-num">{clock.toISOString().slice(11, 19)} UTC</span>
-          <span>·</span>
-          <span>Sierra Leone keeps UTC all year</span>
-          <span style={{ flex: 1 }} />
-          <LiveDot up={false} label="NOT SIGNED IN" />
+          <div style={{ display: 'flex', gap: 16, alignItems: 'center', fontSize: 11.5, color: T.subtle }}>
+            <span className="cc-num">{clock.toISOString().slice(11, 19)} UTC</span>
+            <span>·</span>
+            <span>Sierra Leone keeps UTC all year</span>
+            <span style={{ flex: 1 }} />
+            <LiveDot up={false} label="NOT SIGNED IN" />
+          </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '40px 36px' }}>
-        <div style={{ width: '100%', maxWidth: 380, margin: '0 auto' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 22 }}>
-            <Mark size={28} />
+      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '40px 56px', background: `radial-gradient(ellipse at 80% 0%, rgba(34,211,238,.06), transparent 55%), ${T.bg}` }}>
+        <div className="cc-form" style={{ width: '100%', maxWidth: 460, margin: '0 auto' }}>
+          <style>{`.cc-form input:not([maxlength]) { padding: 13px 15px !important; font-size: 15px !important; border-radius: 10px !important; } .cc-form label > div:first-child { font-size: 12.5px !important; margin-bottom: 6px !important; } .cc-form label { margin-bottom: 16px !important; } .cc-form button[type=submit], .cc-form button[type=button] { padding-top: 14px !important; padding-bottom: 14px !important; font-size: 15px !important; border-radius: 10px !important; }`}</style>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <Mark size={34} />
             <div style={{ fontSize: 12, color: T.muted, letterSpacing: 1, textTransform: 'uppercase' }}>Sign in to your desk</div>
+          </div>
+          <div style={{ fontSize: 32, fontWeight: 600, letterSpacing: '-.025em', marginBottom: 6 }}>{step === 'password' ? 'Welcome back.' : 'Check your inbox.'}</div>
+          <div style={{ fontSize: 14.5, color: T.muted, marginBottom: 22, lineHeight: 1.5 }}>{step === 'password' ? 'Your desk is waiting — the queue, the map and your people.' : 'One more step, then the desk opens.'}</div>
+          <div aria-hidden="true" style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
+            {['Password', 'Code'].map((label, i) => {
+              const on = (step === 'password' ? 0 : 1) >= i;
+              return <div key={label} style={{ flex: 1 }}><div style={{ height: 3, borderRadius: 3, background: on ? `linear-gradient(90deg, ${T.accent}, ${T.brand})` : T.line2, transition: 'background .3s' }} /><div style={{ fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', color: on ? T.text : T.subtle, marginTop: 6 }}>{label}</div></div>;
+            })}
           </div>
           {step === 'password' ? (
             <form onSubmit={e => { e.preventDefault(); start(); }}>
@@ -143,7 +163,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (access: Access) => void })
               <Btn type="button" tone="subtle" disabled={busy} onClick={withGoogle} style={{ width: '100%', padding: '10px 14px', fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
                 <GoogleMark />Continue with Google
               </Btn>
-              <div style={{ fontSize: 11.5, color: T.subtle, marginTop: 14, lineHeight: 1.5 }}>Your desk's supervisor puts you on the desk; Vacancy does not. Signing in with Google works for the address they added — no password, no code. If you have been added and cannot get in, ask them.</div>
+              <div style={{ fontSize: 12.5, color: T.subtle, marginTop: 18, lineHeight: 1.55 }}>Your desk's supervisor puts you on the desk; Vacancy does not. Signing in with Google works for the address they added — no password, no code. If you have been added and cannot get in, ask them.</div>
             </form>
           ) : (
             <form onSubmit={e => { e.preventDefault(); verify(); }}>

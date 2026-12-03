@@ -19,6 +19,7 @@ import { LiveMap } from '../LiveMap';
 import { T } from '../theme';
 import { Btn, Empty, ErrorLine, Eyebrow, Input, Loading, Panel, Segmented, Select, Tile, delta, minutesWord, pct } from '../ui';
 import { useCommand } from '../useCommand';
+import { SecondKeyDialog, needsSecondKey } from '../secondKey';
 import { CaseTypeTable, CategoryKey, InstitutionLeague, MatrixTable, Recommendations, RegionTable } from './Intelligence';
 
 const OUTCOME_COLOURS: Record<number, string> = { 1: T.good, 2: T.warn, 3: T.series[4], 4: T.subtle, 5: T.bad, 6: T.line2, 7: T.series[0], 8: T.muted };
@@ -56,7 +57,7 @@ export function useReport(filters: Filters) {
 }
 
 export function Analytics() {
-  const { shapes, institutionName, access } = useCommand();
+  const { shapes, institutionName, access, institutionId } = useCommand();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const filters = useMemo(() => filtersFromParams(params), [params]);
@@ -64,9 +65,14 @@ export function Analytics() {
   const { data, error, request } = useReport(filters);
   const [exporting, setExporting] = useState(false);
 
-  const exportCsv = () => {
-    setExporting(true);
-    commandApi.analyticsExport(request).then(x => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x.csv], { type: 'text/csv;charset=utf-8' })); a.download = x.fileName; a.click(); URL.revokeObjectURL(a.href); }).catch(() => { /* the button says nothing happened */ }).finally(() => setExporting(false));
+  const [needKey, setNeedKey] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportCsv = (approvalId?: string) => {
+    setExporting(true); setExportError(null);
+    commandApi.analyticsExport({ ...request, approvalId: approvalId ?? null })
+      .then(x => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x.csv], { type: 'text/csv;charset=utf-8' })); a.download = x.fileName; a.click(); URL.revokeObjectURL(a.href); setNeedKey(false); })
+      .catch(caught => { if (needsSecondKey(caught)) setNeedKey(true); else { setNeedKey(false); setExportError(caught instanceof Error ? caught.message : 'The export did not run.'); } })
+      .finally(() => setExporting(false));
   };
 
   const h = data?.headline;
@@ -88,7 +94,9 @@ export function Analytics() {
         <span style={{ width: 150 }}><Select value={filters.district} onChange={v => setFilters({ district: v })}><option value="">Every district</option>{shapes.map(s => <option key={s.slug} value={s.slug}>{s.name}</option>)}</Select></span>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11.5, color: T.muted, cursor: 'pointer' }}><input type="checkbox" checked={filters.compare} onChange={e => setFilters({ compare: e.target.checked })} style={{ accentColor: T.accent }} /> compare</label>
         <span style={{ flex: 1 }} />
-        <Btn size="xs" disabled={!data || exporting} onClick={exportCsv}>{exporting ? 'Preparing…' : 'Incidents CSV'}</Btn>
+        <Btn size="xs" disabled={!data || exporting} onClick={() => exportCsv()}>{exporting ? 'Preparing…' : 'Incidents CSV'}</Btn>
+        {exportError ? <span style={{ fontSize: 11, color: T.bad }}>{exportError}</span> : null}
+        {needKey ? <SecondKeyDialog kind="analytics.export" institutionId={institutionId} title="Export incidents: second key" onClose={() => setNeedKey(false)} onKey={approvalId => exportCsv(approvalId)} /> : null}
         <Btn size="xs" tone="accent" disabled={!data} onClick={() => navigate(`/analytics/report?${paramsFromFilters(filters).toString()}`)}>Print report</Btn>
       </div>
       {error ? <ErrorLine>{error}</ErrorLine> : null}

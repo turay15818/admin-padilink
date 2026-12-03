@@ -27,6 +27,7 @@ export function Content({ identity }: { identity: AdminIdentity }) {
   const [page, setPage] = useState<ContentPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [acting, setActing] = useState<ContentRow | null>(null);
+  const [ownerFor, setOwnerFor] = useState<ContentRow | null>(null);
   const { query, set } = useOpsQuery();
 
   const load = useCallback(() => {
@@ -151,6 +152,11 @@ export function Content({ identity }: { identity: AdminIdentity }) {
                         <Pill tone={item.removed ? 'danger' : item.statusName === 'Live' || item.statusName === 'Open' ? 'success' : 'neutral'}>
                           {item.statusName}
                         </Pill>
+                        {item.ownerCheck ? (
+                          <Pill tone={item.ownerCheck === 'confirmed' ? 'success' : item.ownerCheck === 'denied' ? 'danger' : 'warning'}>
+                            {OWNER_WORDS[item.ownerCheck] ?? 'For an owner'}
+                          </Pill>
+                        ) : null}
                         {item.openReportCount > 0 ? (
                           <Pill tone="warning">
                             {item.openReportCount} {item.openReportCount === 1 ? 'complaint' : 'complaints'}
@@ -170,8 +176,18 @@ export function Content({ identity }: { identity: AdminIdentity }) {
                           {item.responseCount} {item.responseCount === 1 ? 'applicant' : 'applicants'}
                         </div>
                       ) : null}
+                      {item.kind === 'listing' && item.responseCount > 0 ? (
+                        <div style={{ fontSize: 11.5, color: t.textSubtle, marginTop: 2 }}>
+                          {item.responseCount} {item.responseCount === 1 ? 'viewing booked' : 'viewings booked'}
+                        </div>
+                      ) : null}
                     </Cell>
                     <Cell style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {item.ownerCheck && item.ownerCheck !== 'confirmed' && item.ownerCheck !== 'denied' && !item.removed ? (
+                        <Button size="sm" tone="subtle" disabled={!identity.canManageContent} onClick={() => setOwnerFor(item)} style={{ marginRight: 6 }}>
+                          Settle with owner
+                        </Button>
+                      ) : null}
                       <Button
                         size="sm"
                         tone={item.removed ? 'subtle' : 'danger'}
@@ -205,8 +221,75 @@ export function Content({ identity }: { identity: AdminIdentity }) {
         />
       ) : null}
 
+      {ownerFor ? (
+        <OwnerDialog
+          item={ownerFor}
+          onClose={() => setOwnerFor(null)}
+          onDone={message => { push(message); load(); }}
+        />
+      ) : null}
+
       <Toasts toasts={toasts} />
     </>
+  );
+}
+
+/** What the tag on a listing posted for somebody else says, in the words a moderator uses. */
+const OWNER_WORDS: Record<string, string> = {
+  pending: 'Waiting for the owner',
+  unreachable: 'Owner not reached',
+  confirmed: 'Owner confirmed',
+  denied: 'Owner refused',
+  none: 'For an owner',
+};
+
+/* ---------------- ringing the owner ---------------- */
+
+function OwnerDialog({ item, onClose, onDone }: {
+  item: ContentRow;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const { t } = useTheme();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ready = note.trim().length >= 6;
+
+  const submit = (confirm: boolean) => {
+    if (!ready || busy) return;
+    setBusy(true);
+    setError(null);
+    adminApi.answerListingOwnerCheck(item.id, confirm, note.trim())
+      .then(() => {
+        onDone(confirm ? `“${item.title}” now shows the owner agreed.` : `“${item.title}” is down.`);
+        onClose();
+      })
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That did not work.'))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <Modal title={`Settle “${item.title}” with its owner`} onClose={onClose} width={520}>
+      <p style={{ color: t.textMuted, fontSize: 13, lineHeight: 1.65, marginTop: 0 }}>
+        {item.ownerName} posted this for somebody else. We texted that person and they have not answered
+        ({(OWNER_WORDS[item.ownerCheck ?? 'pending'] ?? '').toLowerCase()}). Ring them, then record what they said. The
+        public never sees this number.
+      </p>
+      <div style={{ background: t.surfaceMuted, borderRadius: 10, padding: '11px 13px', margin: '0 0 14px', fontSize: 13, color: t.text }}>
+        <strong>{item.ownerContactName ?? 'Owner'}</strong>
+        {item.ownerContactPhone ? <span style={{ marginLeft: 10, fontVariantNumeric: 'tabular-nums' }}>{item.ownerContactPhone}</span> : null}
+      </div>
+      <Field label="How you reached them, and what they said" hint="Required. It goes on the audit trail.">
+        <Textarea value={note} onChange={setNote} rows={3} placeholder="e.g. Rang the number we have; he said yes, he asked Fatmata to list it." />
+      </Field>
+      {error ? <div style={{ marginBottom: 12 }}><ErrorNote message={error} /></div> : null}
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <Button tone="subtle" onClick={onClose}>Cancel</Button>
+        <Button tone="danger" disabled={!ready || busy} onClick={() => submit(false)}>They did not agree: take it down</Button>
+        <Button tone="primary" disabled={!ready || busy} onClick={() => submit(true)}>They agreed</Button>
+      </div>
+    </Modal>
   );
 }
 

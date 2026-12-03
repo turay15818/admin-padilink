@@ -29,6 +29,9 @@ import {
   type InstitutionDetail, type InstitutionRow, type NationalResult, type NationalStatus, type SaveContact, type SaveFacility, type SaveInstitution, type UnitRow,
 } from '../api/emergency';
 import type { AdminIdentity } from '../api/admin';
+import { AreaFields } from '../geo/AreaFields';
+import { consoleKit } from '../geo/consoleKit';
+import { EMPTY_GEO, choiceOf, type AreaChoice, type GeoPicker } from '../geo/area';
 
 /* ------------------------------------------------------------------ small parts */
 
@@ -128,7 +131,7 @@ export function EmergencyDirectory({ identity }: { identity: AdminIdentity }) {
   return (
     <>
       <PageHeader
-        title="Emergency directory"
+        title="Emergency institutions"
         subtitle="Every institution that responds, each of its stations, the units inside them, and the numbers they actually answer."
         action={canEdit ? <Button tone="primary" onClick={() => setCreating(true)}>New institution</Button> : undefined}
       />
@@ -652,10 +655,15 @@ export function FacilityDialog({ overview, institutionId, existing, siblings = [
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof SaveFacility>(key: K, value: SaveFacility[K]) => setForm(prev => ({ ...prev, [key]: value }));
+  const [picker, setPicker] = useState<GeoPicker>(EMPTY_GEO);
+  const [area, setArea] = useState<AreaChoice>(() => ({ regionSlug: '', districtSlug: r?.districtSlug ?? '', chiefdomId: r?.chiefdomId ?? '', facilityId: '' }));
+  useEffect(() => {
+    emergencyApi.geography(null).then(g => { setPicker(g); setArea(a => choiceOf(g, { districtSlug: a.districtSlug, chiefdomId: a.chiefdomId })); }).catch(() => setPicker(EMPTY_GEO));
+  }, []);
 
   const save = () => {
     setBusy(true); setError(null);
-    emergencyApi.saveFacility({ ...form, districtSlug: form.districtSlug || null, coverageDistrictSlug: form.coverageDistrictSlug || null })
+    emergencyApi.saveFacility({ ...form, districtSlug: area.districtSlug || null, chiefdomId: area.chiefdomId || null, clearChiefdom: Boolean(r?.chiefdomId) && !area.chiefdomId, coverageDistrictSlug: form.coverageDistrictSlug || null })
       .then(onDone)
       .catch((caught: unknown) => setError(err(caught, 'That did not save.')))
       .finally(() => setBusy(false));
@@ -679,15 +687,8 @@ export function FacilityDialog({ overview, institutionId, existing, siblings = [
           </Select>
         </Field>
       ) : null}
-      <Two>
-        <Field label="District">
-          <Select value={form.districtSlug ?? ''} onChange={v => set('districtSlug', v)}>
-            <option value="">—</option>
-            {overview.districts.map(d => <option key={d.slug} value={d.slug}>{d.name}</option>)}
-          </Select>
-        </Field>
-        <Field label="Community"><Input value={form.community ?? ''} onChange={v => set('community', v)} placeholder="Lumley" /></Field>
-      </Two>
+      <AreaFields kit={consoleKit} picker={picker} level={5} purpose="office" choice={area} onChange={setArea} />
+      <Field label="Community"><Input value={form.community ?? ''} onChange={v => set('community', v)} placeholder="Lumley" /></Field>
       <Two>
         <Field label="Address"><Input value={form.address ?? ''} onChange={v => set('address', v)} /></Field>
         <Field label="Landmark" hint="What a driver would recognise."><Input value={form.landmark ?? ''} onChange={v => set('landmark', v)} placeholder="Opposite the Lumley roundabout" /></Field>

@@ -13,7 +13,10 @@
  * and reachable": the checklist behind it is what a dispatcher and a citizen actually
  * need, weighted by how much it hurts when it is missing.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AreaFields } from '../../geo/AreaFields';
+import { EMPTY_GEO, LEVEL, choiceOf, lockedChoice, type AreaChoice } from '../../geo/area';
+import { areaKit } from '../areaKit';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AVAILABILITY_WORDS, CLASS_SHORT, COVERAGE_WORDS, GPS_METHOD, HOURS_WORDS, OFFICE_STATUS, STATION_KIND, VERIFICATION, commandApi, errorWords,
@@ -142,7 +145,7 @@ function Stat({ label, value, note, tone }: { label: string; value: number; note
 
 /* ================================ readiness and attention ================================ */
 
-const KIND_ICON: Record<string, IconName> = { pin: 'pin', hours: 'clock', contact: 'phone', stale: 'alert', people: 'team', capability: 'bolt', draft: 'facility', profile: 'briefcase' };
+const KIND_ICON: Record<string, IconName> = { pin: 'pin', hours: 'clock', contact: 'phone', stale: 'alert', people: 'team', capability: 'bolt', draft: 'facility', profile: 'briefcase', place: 'pin' };
 
 function OverviewTab({ dir, go }: { dir: DeskDirectory; go: (tab: Tab, extra?: Record<string, string>) => void }) {
   const pinned = dir.offices.filter(o => o.latitude != null).length;
@@ -192,14 +195,24 @@ function OverviewTab({ dir, go }: { dir: DeskDirectory; go: (tab: Tab, extra?: R
 
 /* ================================ profile ================================ */
 
+const profileOf = (inst: DeskInstitution) => ({ shortName: inst.shortName ?? '', headOfficeText: inst.headOfficeText ?? '', publicPhone: inst.publicPhone ?? '', alternativePhone: inst.alternativePhone ?? '', email: inst.email ?? '', website: inst.website ?? '', description: inst.description ?? '', logoUrl: inst.logoUrl ?? '' });
+
 function ProfileTab({ dir, onDone, onFail }: { dir: DeskDirectory; onDone: (m: string) => void; onFail: (c: unknown) => void }) {
   const inst = dir.institution;
-  const [form, setForm] = useState({ shortName: inst.shortName ?? '', headOfficeText: inst.headOfficeText ?? '', publicPhone: inst.publicPhone ?? '', alternativePhone: inst.alternativePhone ?? '', email: inst.email ?? '', website: inst.website ?? '', description: inst.description ?? '', logoUrl: inst.logoUrl ?? '' });
+  const saved = useMemo(() => profileOf(inst), [inst.shortName, inst.headOfficeText, inst.publicPhone, inst.alternativePhone, inst.email, inst.website, inst.description, inst.logoUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [form, setForm] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setForm({ shortName: inst.shortName ?? '', headOfficeText: inst.headOfficeText ?? '', publicPhone: inst.publicPhone ?? '', alternativePhone: inst.alternativePhone ?? '', email: inst.email ?? '', website: inst.website ?? '', description: inst.description ?? '', logoUrl: inst.logoUrl ?? '' }); }, [inst]);
+  // The desk refreshes in the background. A refresh only replaces what is on screen when the person has not
+  // typed anything of their own; otherwise their words stay and the saved copy moves underneath them.
+  const lastSaved = useRef(saved);
+  useEffect(() => {
+    const before = lastSaved.current;
+    lastSaved.current = saved;
+    setForm(f => (JSON.stringify(f) === JSON.stringify(before) ? saved : f));
+  }, [saved]);
   const set = (k: keyof typeof form) => (v: string) => setForm(f => ({ ...f, [k]: v }));
-  const dirty = JSON.stringify(form) !== JSON.stringify({ shortName: inst.shortName ?? '', headOfficeText: inst.headOfficeText ?? '', publicPhone: inst.publicPhone ?? '', alternativePhone: inst.alternativePhone ?? '', email: inst.email ?? '', website: inst.website ?? '', description: inst.description ?? '', logoUrl: inst.logoUrl ?? '' });
+  const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   const save = () => {
     setBusy(true); setError(null);
     commandApi.saveProfile({ institutionId: inst.id, ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null])) })
@@ -279,7 +292,7 @@ function OfficesTab({ dir, focus, setFocus, onDone, onFail, go }: { dir: DeskDir
   const [newUnitFor, setNewUnitFor] = useState<DeskOffice | null>(null);
   const [newContactFor, setNewContactFor] = useState<DeskOffice | null>(null);
   const chosen = dir.offices.find(o => o.id === focus) ?? flat[0] ?? null;
-  const shown = query.trim() ? flat.filter(o => `${o.name} ${o.districtName ?? ''} ${o.community ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())) : flat;
+  const shown = query.trim() ? flat.filter(o => `${o.name} ${o.districtName ?? ''} ${o.chiefdomName ?? ''} ${o.community ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())) : flat;
 
   return (
     <div className="cc-grid-2" style={{ display: 'grid', gridTemplateColumns: 'minmax(250px, 320px) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
@@ -293,7 +306,7 @@ function OfficesTab({ dir, focus, setFocus, onDone, onFail, go }: { dir: DeskDir
               <span style={{ width: 7, height: 7, borderRadius: 4, background: worst, flexShrink: 0 }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.name}</div>
-                <div style={{ fontSize: 10.5, color: T.subtle, display: 'flex', gap: 5 }}>{STATION_KIND[o.kind] ?? 'Office'}{o.districtName ? ` · ${o.districtName}` : ''}{o.status !== 2 ? <span style={{ color: T.warn }}>· {OFFICE_STATUS[o.status]}</span> : null}</div>
+                <div style={{ fontSize: 10.5, color: T.subtle, display: 'flex', gap: 5 }}>{STATION_KIND[o.kind] ?? 'Office'}{o.chiefdomName ? ` · ${o.chiefdomName} chiefdom` : ''}{o.districtName ? ` · ${o.districtName}` : ''}{o.status !== 2 ? <span style={{ color: T.warn }}>· {OFFICE_STATUS[o.status]}</span> : null}</div>
               </div>
               {o.openIncidents > 0 ? <span className="cc-num" style={{ fontSize: 10.5, fontWeight: 600, color: T.warn }}>{o.openIncidents}</span> : null}
               {!o.manageable && dir.canEdit ? <span title="Outside what you supervise" style={{ color: T.subtle }}><Icon name="shield" size={12} /></span> : null}
@@ -318,7 +331,7 @@ function OfficeCard({ dir, office: o, onEdit, onRemove, onAddUnit, onAddContact,
   const [claims, setClaims] = useState<Record<string, number>>({});
   const [editingCaps, setEditingCaps] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setClaims(Object.fromEntries(caps.map(c => [c.code, c.availability]))); setEditingCaps(false); }, [o.id, dir.asOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (editingCaps) return; setClaims(Object.fromEntries(caps.map(c => [c.code, c.availability]))); }, [o.id, dir.asOf]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (code: string) => setClaims(s => { const n = { ...s }; if (code in n) delete n[code]; else n[code] = 1; return n; });
   const cycle = (code: string) => setClaims(s => ({ ...s, [code]: s[code] === 1 ? 2 : s[code] === 2 ? 3 : 1 }));
   const saveCaps = () => {
@@ -334,7 +347,9 @@ function OfficeCard({ dir, office: o, onEdit, onRemove, onAddUnit, onAddContact,
         <div className="cc-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14 }}>
           <div>
             <Eyebrow style={{ marginBottom: 6 }}>Where</Eyebrow>
+            <Line label="Region" value={o.regionName} />
             <Line label="District" value={o.districtName} />
+            <Line label="Chiefdom" value={o.chiefdomName ?? (o.regionSlug === 'western-area' ? 'None — the Western Area has no chiefdoms' : 'Not placed yet')} />
             <Line label="Community" value={o.community} />
             <Line label="Address" value={o.address} />
             <Line label="Landmark" value={o.landmark} />
@@ -403,8 +418,9 @@ function OfficeDialog({ dir, office, defaultParent, onClose, onDone }: { dir: De
   const [kind, setKind] = useState(String(o?.kind ?? dir.options.kinds[0]?.kind ?? 1));
   const [status, setStatus] = useState(String(o?.status === 3 || o?.status === 1 ? o.status : 2));
   const [parentId, setParentId] = useState(o?.parentId ?? defaultParent ?? '');
-  const ownDistrict = dir.level === 2 ? dir.managesDistrictSlug : null;
-  const [districtSlug, setDistrictSlug] = useState(o?.districtSlug ?? ownDistrict ?? '');
+  const picker = dir.options.geography ?? EMPTY_GEO;
+  const [area, setArea] = useState<AreaChoice>(() => o ? choiceOf(picker, { districtSlug: o.districtSlug, chiefdomId: o.chiefdomId, regionSlug: o.regionSlug }) : lockedChoice(picker));
+  const districtSlug = area.districtSlug;
   const [community, setCommunity] = useState(o?.community ?? '');
   const [address, setAddress] = useState(o?.address ?? '');
   const [landmark, setLandmark] = useState(o?.landmark ?? '');
@@ -415,6 +431,7 @@ function OfficeDialog({ dir, office, defaultParent, onClose, onDone }: { dir: De
   const [coverage, setCoverage] = useState(String(o?.coverage ?? 2));
   const [radius, setRadius] = useState(String(o?.coverageRadiusKm ?? 15));
   const [coverageDistrict, setCoverageDistrict] = useState(o?.coverageDistrictSlug ?? o?.districtSlug ?? '');
+  useEffect(() => { if (!coverageDistrict && area.districtSlug) setCoverageDistrict(area.districtSlug); }, [area.districtSlug, coverageDistrict]);
   const [coverageNote, setCoverageNote] = useState(o?.coverageNote ?? '');
   const [hours, setHours] = useState(String(o?.hours ?? 1));
   const [hoursText, setHoursText] = useState(o?.hoursText ?? '');
@@ -427,7 +444,7 @@ function OfficeDialog({ dir, office, defaultParent, onClose, onDone }: { dir: De
   // Where this office may hang: offices the writer supervises, two levels deep at most, never itself or anything under it.
   const under = useMemo(() => { const set = new Set<string>(); if (!o) return set; const walk = (id: string) => dir.offices.filter(x => x.parentId === id).forEach(x => { set.add(x.id); walk(x.id); }); walk(o.id); return set; }, [dir.offices, o]);
   const parents = dir.offices.filter(x => x.manageable && x.depth < 2 && x.id !== o?.id && !under.has(x.id)).sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name));
-  const mayBeTop = dir.canEditProfile || dir.level === 2 || (o !== null && o.parentId === null);
+  const mayBeTop = dir.canEditProfile || [2, 5, 6].includes(dir.level) || (o !== null && o.parentId === null);
 
   const locate = () => {
     if (!navigator.geolocation) { setError('This browser cannot read a position.'); return; }
@@ -437,7 +454,7 @@ function OfficeDialog({ dir, office, defaultParent, onClose, onDone }: { dir: De
   const save = () => {
     setBusy(true); setError(null);
     commandApi.saveOffice({
-      institutionId: dir.institution.id, id: o?.id ?? null, parentId: parentId || null, name: name.trim(), kind: Number(kind), status: Number(status), districtSlug,
+      institutionId: dir.institution.id, id: o?.id ?? null, parentId: parentId || null, name: name.trim(), kind: Number(kind), status: Number(status), districtSlug, chiefdomId: area.chiefdomId || null, clearChiefdom: Boolean(o?.chiefdomId) && !area.chiefdomId,
       community: community || null, address: address || null, landmark: landmark || null,
       latitude: clearPin ? null : pin?.lat ?? null, longitude: clearPin ? null : pin?.lng ?? null, accuracyMetres: accuracy, pinSource, clearPin,
       coverage: Number(coverage), coverageRadiusKm: Number(coverage) === 1 ? Number(radius) || null : null, coverageDistrictSlug: Number(coverage) === 2 ? coverageDistrict || null : null, coverageNote: coverageNote || null,
@@ -458,10 +475,8 @@ function OfficeDialog({ dir, office, defaultParent, onClose, onDone }: { dir: De
           <Field label="Reports to" hint={mayBeTop ? 'Empty puts it at the top of the chart. Three levels at most: headquarters, a regional office, a station.' : `Under ${dir.managesOfficeName} or an office beneath it.`}>
             <Select value={parentId} onChange={setParentId}>{mayBeTop ? <option value="">— top of the chart —</option> : null}{parents.map(p => <option key={p.id} value={p.id}>{'  '.repeat(p.depth)}{p.name}</option>)}</Select>
           </Field>
-          <div style={{ display: 'grid', gap: '0 12px', gridTemplateColumns: '1fr 1fr' }}>
-            <Field label="District" hint={ownDistrict ? 'Your district command records offices in its own district.' : undefined}><Select value={districtSlug} disabled={Boolean(ownDistrict)} onChange={v => { setDistrictSlug(v); if (!coverageDistrict) setCoverageDistrict(v); }}><option value="">—</option>{dir.options.districts.filter(x => !ownDistrict || x.slug === ownDistrict).map(x => <option key={x.slug} value={x.slug}>{x.name}</option>)}</Select></Field>
-            <Field label="Community"><Input value={community} onChange={setCommunity} /></Field>
-          </div>
+          <AreaFields kit={areaKit} picker={picker} level={LEVEL.chiefdom} purpose="office" choice={area} onChange={setArea} />
+          <Field label="Community"><Input value={community} onChange={setCommunity} /></Field>
           <Field label="Address"><Input value={address} onChange={setAddress} /></Field>
           <Field label="Landmark" hint="What a driver would recognise."><Input value={landmark} onChange={setLandmark} /></Field>
           <Eyebrow style={{ margin: '6px 0 8px' }}>Hours and coverage</Eyebrow>
