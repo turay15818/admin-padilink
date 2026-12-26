@@ -77,6 +77,7 @@ import { TrafficBenchmarks } from '../pages/TrafficBenchmarks';
 import { TrafficReadiness } from '../pages/TrafficReadiness';
 import { TrafficPrivacy } from '../pages/TrafficPrivacy';
 import { SealingKeys } from '../pages/SealingKeys';
+import { Services } from '../pages/Services';
 import { TrafficAudit } from '../pages/TrafficAudit';
 import { Navigation } from '../pages/Navigation';
 import { Ledger } from '../pages/Ledger';
@@ -141,6 +142,7 @@ export function App() {
           <Route path="/languages" element={<Languages />} />
           <Route path="/logs" element={<Logs />} />
           <Route path="/mission-control" element={<MissionControl />} />
+          <Route path="/services" element={<Services />} />
           <Route path="/threats" element={<Threats />} />
           <Route path="/signals" element={<Signals />} />
           <Route path="/channels" element={<Channels />} />

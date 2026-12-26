@@ -45,6 +45,7 @@ export const NAV: NavCategory[] = [
       { to: '/', label: 'Overview', icon: 'overview', hint: 'What is waiting for a decision right now', also: ['home', 'dashboard'] },
       { to: '/assistant', label: 'This morning', icon: 'spark', hint: 'A plain-words summary of what changed overnight', also: ['briefing', 'summary'] },
       { to: '/mission-control', label: 'Mission Control', icon: 'pulse', hint: 'Whether the platform itself is healthy', also: ['status', 'health', 'uptime'] },
+      { to: '/services', label: 'Services', icon: 'sliders', hint: 'Which parts of the platform are up, slow or down, and restarting them', also: ['microservices', 'restart', 'stop', 'start', 'down', 'server', 'swagger', 'scalar', 'grafana'] },
     ],
   },
   {
