@@ -756,7 +756,7 @@ export const SEGMENT_FAMILIES = {
     ],
   },
   learnerStates: {
-    label: 'Padi Academy',
+    label: 'Vacancy Academy',
     chip: 'Academy',
     hint: 'Optionally narrowed to one subject below.',
     options: [

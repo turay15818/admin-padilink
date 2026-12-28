@@ -42,7 +42,7 @@ export function TrafficRiderAgents({ identity }: { identity: AdminIdentity }) {
       />
       <Card pad={0}>
         {list.rows.length === 0 ? (
-          <EmptyState icon="🧭" title="No agents yet" message="Appoint a stand leader or a field agent, and they will see a Sign up a rider button in the PadiLink app." />
+          <EmptyState icon="🧭" title="No agents yet" message="Appoint a stand leader or a field agent, and they will see a Sign up a rider button in the Vacancy app." />
         ) : (
           <Table head={['Name', 'Role', 'Where', 'Signed up', 'Declined later', 'Appointed', '']}>
             {list.rows.map(a => (
@@ -95,7 +95,7 @@ function AppointDialog({ onClose, onDone }: { onClose: () => void; onDone: (l: A
 
   return (
     <Modal title="Appoint someone" onClose={onClose} width={520}>
-      <Field label="Their phone number or email" hint="They must already have a PadiLink account. This finds it."><Input value={who} onChange={setWho} autoFocus placeholder="076 123 456" /></Field>
+      <Field label="Their phone number or email" hint="They must already have a Vacancy account. This finds it."><Input value={who} onChange={setWho} autoFocus placeholder="076 123 456" /></Field>
       <Field label="Role">
         <div style={{ display: 'flex', gap: 8 }} role="radiogroup" aria-label="Role">
           {[{ r: 1, l: 'Stand leader' }, { r: 2, l: 'Field agent' }].map(o => (
